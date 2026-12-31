@@ -1,0 +1,173 @@
+import type { EngineConfig } from './engine';
+import type { FromWorker, ToWorker } from './voice.worker';
+
+export type MicState = 'off' | 'starting' | 'live' | 'blocked' | 'interrupted' | 'unavailable';
+
+export interface EarsEvents {
+  onWorker(m: FromWorker): void;
+  onMic(s: MicState, detail?: string): void;
+}
+
+/** Owns the microphone and the speech worker. The microphone is only opened from a tap. */
+export class Ears {
+  private worker: Worker | null = null;
+  private ctx: AudioContext | null = null;
+  private stream: MediaStream | null = null;
+  private node: AudioWorkletNode | null = null;
+  private sink: MessagePort | null = null;
+  private ready = false;
+  private wanted: 'off' | 'wake' | 'listen' = 'off';
+  mic: MicState = 'off';
+
+  constructor(private base: string, private ev: EarsEvents) {}
+
+  get engineReady(): boolean {
+    return this.ready;
+  }
+
+  startEngine(config: EngineConfig): void {
+    this.stopEngine();
+    this.lostPort = false;
+    const channel = new MessageChannel();
+    this.sink = channel.port2;
+    this.worker = new Worker(new URL('./voice.worker.ts', import.meta.url), { type: 'module' });
+    this.worker.onmessage = (e: MessageEvent<FromWorker>) => {
+      if (e.data.type === 'ready') {
+        this.ready = true;
+        this.send({ type: 'mode', mode: this.wanted });
+      }
+      if (e.data.type === 'failed') this.ready = false;
+      this.ev.onWorker(e.data);
+    };
+    this.worker.onerror = (e) => {
+      this.ready = false;
+      this.ev.onWorker({ type: 'failed', message: e.message || 'The speech engine stopped' });
+    };
+    this.worker.postMessage({ type: 'init', base: this.base, config, port: channel.port1 } satisfies ToWorker, [channel.port1]);
+    this.connectSink();
+  }
+
+  stopEngine(): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.ready = false;
+  }
+
+  /** The audio connection can only be handed over once, so a restarted engine needs a fresh node. */
+  private connectSink(): void {
+    if (!this.node || !this.sink) return;
+    this.node.port.postMessage({ port: this.sink }, [this.sink]);
+    this.sink = null;
+  }
+
+  async openMic(): Promise<boolean> {
+    if (this.mic === 'live' && this.ctx?.state === 'running') return true;
+    this.closeMic();
+    if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') {
+      this.set('unavailable', 'This browser has no microphone support here');
+      return false;
+    }
+    this.set('starting');
+    try {
+      const ctx = new AudioContext({ latencyHint: 'interactive' });
+      this.ctx = ctx;
+      const resumed = ctx.resume();
+      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      await resumed;
+      await ctx.audioWorklet.addModule(new URL('mic-worklet.js', this.base).toString());
+      const source = ctx.createMediaStreamSource(this.stream);
+      this.node = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
+      source.connect(this.node);
+      // Safari only runs nodes that lead to the speaker. This one outputs silence.
+      this.node.connect(ctx.destination);
+      this.rewire();
+      this.connectSink();
+      this.node.port.postMessage({ on: true });
+      const track = this.stream.getAudioTracks()[0];
+      track?.addEventListener('ended', () => this.interrupted('The microphone was turned off by the phone'));
+      track?.addEventListener('mute', () => this.interrupted('Another app is using the microphone'));
+      track?.addEventListener('unmute', () => { if (this.mic === 'interrupted' && ctx.state === 'running') this.set('live'); });
+      ctx.addEventListener('statechange', () => {
+        if (this.ctx !== ctx) return;
+        if (ctx.state === 'running' && this.mic === 'interrupted' && track?.readyState === 'live' && !track.muted) this.set('live');
+        else if (ctx.state !== 'running' && ctx.state !== 'closed') this.interrupted('Listening was paused by the phone');
+      });
+      this.set('live');
+      return true;
+    } catch (e) {
+      const name = e instanceof DOMException ? e.name : '';
+      this.closeMic();
+      if (name === 'NotAllowedError' || name === 'SecurityError') this.set('blocked', 'Microphone access is off for this app');
+      else this.set('unavailable', name === 'NotFoundError' ? 'No microphone was found' : 'The microphone could not start');
+      return false;
+    }
+  }
+
+  /** Tries to carry on after a call or another app. Returns false when a tap is needed. */
+  async resume(): Promise<boolean> {
+    const track = this.stream?.getAudioTracks()[0];
+    if (!this.ctx || !track || track.readyState !== 'live') return false;
+    try {
+      await Promise.race([this.ctx.resume(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 1500))]);
+    } catch {
+      return false;
+    }
+    if ((this.ctx.state as string) === 'running' && !track.muted) {
+      this.set('live');
+      return true;
+    }
+    return false;
+  }
+
+  private interrupted(why: string): void {
+    if (this.mic === 'live') this.set('interrupted', why);
+  }
+
+  closeMic(): void {
+    this.stream?.getTracks().forEach((t) => t.stop());
+    this.stream = null;
+    if (this.node && this.worker) {
+      // The port went with the old node, so the engine has to be given a new one.
+      this.node.port.postMessage({ on: false });
+      this.lostPort = true;
+    }
+    this.node?.disconnect();
+    this.node = null;
+    const c = this.ctx;
+    this.ctx = null;
+    if (c && c.state !== 'closed') void c.close().catch(() => {});
+    if (this.mic !== 'off') this.set('off');
+  }
+
+  /** True when the microphone was closed after being wired up. */
+  private lostPort = false;
+  private rewire(): void {
+    if (!this.lostPort || !this.worker) return;
+    this.lostPort = false;
+    const channel = new MessageChannel();
+    this.sink = channel.port2;
+    this.worker.postMessage({ type: 'port', port: channel.port1 } satisfies ToWorker, [channel.port1]);
+  }
+
+  mode(m: 'off' | 'wake' | 'listen'): void {
+    this.wanted = m === 'listen' ? 'wake' : m;
+    if (this.ready) this.send({ type: 'mode', mode: m });
+  }
+
+  gate(on: boolean): void {
+    if (this.ready) this.send({ type: 'gate', on });
+  }
+
+  selfTest(samples: Float32Array): void {
+    this.send({ type: 'selftest', samples });
+  }
+
+  private send(m: ToWorker): void {
+    this.worker?.postMessage(m);
+  }
+
+  private set(s: MicState, detail?: string): void {
+    this.mic = s;
+    this.ev.onMic(s, detail);
+  }
+}

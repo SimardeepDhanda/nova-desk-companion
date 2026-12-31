@@ -77,7 +77,7 @@ function parseCalc(t: string): Intent | null {
     .replace(/\bplus\b/g, '+').replace(/\bminus\b/g, '-')
     .replace(/\b(?:times|multiplied by|x)\b/g, '*').replace(/\b(?:divided by|over)\b/g, '/')
     .trim();
-  if (!/^[\d.+\-*/()\s]+$/.test(e) || !/\d\s*[-+*/]\s*[(\-]?\s*\d/.test(e)) return null;
+  if (!/^[\d.+\-*/()\s]+$/.test(e) || !/\d\s*[-+*/]\s*[(-]?\s*\d/.test(e)) return null;
   const value = evaluate(e);
   if (value === null) return null;
   return { type: 'calc', expression: e.replace(/\s+/g, ' '), value: tidy(value) };
@@ -131,7 +131,7 @@ const SMALLTALK: [SmallTalkKey, RegExp][] = [
 ];
 
 /** Mail words, including how the speech model tends to hear them. */
-const MAIL = /\b(?:e ?mails?|emiles|mails?|inbox|gmail|unready mails|messages? from)\b/;
+const MAIL = /\b(?:e ?mails?|e ?mailed|emiles|mails?|inbox|gmail|unready mails|messages? from)\b/;
 const TASK = /\b(?:tasks?|to ?dos?|to do list|to do's|todoist|to-dos?)\b/;
 const TASK_HEARD = /\bwhat (?:tests?|tasks?|tastes?|task's) (?:do|to|did) i have\b/;
 
@@ -164,7 +164,7 @@ const STOPWORDS = new Set(
   ('a an the my me i did do does have has had any is are was were get got hear heard back from about for of to in on at with and or ' +
     'reply replied respond responded response replies answer answered email emails mail mails message messages inbox gmail unread new latest recent most last ' +
     'what whats when where who which time date day that this there it its say says said tell read show check find search look based please yet today ' +
-    'you can could would again send sent write wrote wrote anything something if').split(' '),
+    'how many you can could would again send sent write wrote wrote anything something if').split(' '),
 );
 const EVENT_WORDS = /\b(?:interview|meeting|appointment|call|exam|flight|class|session|orientation|event|test|booking|reservation|viewing)\b/;
 
@@ -195,8 +195,12 @@ function mail(t: string): Routed | null {
     return who ? mk('reply_check', who) : open({ type: 'clarify', about: 'mail_who' });
   }
   if (!MAIL.test(t)) return null;
+  // "Did Sam email me", "has the recruiter emailed".
+  const sent = /^(?:did|has|have)\s+(.+?)\s+(?:e ?mail|e ?mailed)\b(?!\s+(?:say|from))/.exec(t);
+  if (sent && names(sent[1]!)) return mk('reply_check', names(sent[1]!));
   const from = /\b(?:from|for|by)\s+(.+?)(?:\s+(?:say|says|said|about|today|yesterday|this week).*)?$/.exec(t);
-  const who = from ? names(from[1]!) : '';
+  // Without "from", the name sits in front: "what did the WestJet email say".
+  const who = names(from ? from[1]! : (/^(.*?)\be ?mails?\b/.exec(t)?.[1] ?? '').replace(/\b(?:unread|unready|unriddy|unred|new|any|many|inbox|recently|important|newest)\b/g, ''));
   if (/\b(?:unread|unready|unriddy|unred|new|any)\b/.test(t)) return mk('unread', who);
   const about = /\babout\s+(.+)$/.exec(t);
   if (about) return mk('search', who, names(about[1]!));

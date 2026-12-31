@@ -1,0 +1,245 @@
+#!/usr/bin/env node
+// Drives the built app in headless Chrome: setup, voice through a fake microphone, tasks, email,
+// weather, timers, offline start and privacy. Accounts and the weather are fake, so nothing real is touched.
+//   npm run build && npm run e2e
+// Needs Chrome (CHROME=/path/to/chrome) and the models from `npm run models`.
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from 'playwright-core';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const dist = join(root, 'dist');
+const shots = join(root, 'test-output');
+mkdirSync(shots, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.wasm': 'application/wasm', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.webmanifest': 'application/manifest+json' };
+let serverUp = true;
+const server = createServer((req, res) => {
+  const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname));
+  // Served from a subfolder, as on GitHub Pages.
+  const file = join(dist, path.replace(/^\/nova\//, '/').replace(/\/$/, '/index.html'));
+  if (!serverUp || !path.startsWith('/nova/') || !file.startsWith(dist) || !existsSync(file)) return void res.writeHead(404).end();
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const URL0 = `http://localhost:${server.address().port}/nova/`;
+
+const only = process.argv[2]; // for example "voice,offline"
+const results = [];
+const check = (name, ok, detail = '') => {
+  results.push({ name, ok: !!ok, detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${detail})` : ''}`);
+};
+
+/** One second of quiet, the clip, then quiet: played into Chrome's fake microphone when it opens. */
+function micFile(clip, lead = 1) {
+  const parts = [];
+  const quiet = (s) => { const b = Buffer.alloc(Math.round(16000 * s) * 2); for (let i = 0; i < b.length; i += 2) b.writeInt16LE(Math.round(Math.random() * 60 - 30), i); return b; };
+  parts.push(quiet(lead), readFileSync(join(root, 'tests/audio', clip)).subarray(44), quiet(25));
+  const data = Buffer.concat(parts);
+  const head = Buffer.alloc(44);
+  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(16000, 24); head.writeUInt32LE(32000, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  const f = join(tmpdir(), `nova-mic-${clip}`);
+  writeFileSync(f, Buffer.concat([head, data]));
+  return f;
+}
+
+const day = (n) => { const d = new Date(Date.now() + n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const weather = () => ({
+  utc_offset_seconds: 0, timezone: 'America/Toronto', current: { time: `${day(0)}T09:00`, temperature_2m: -3.4, apparent_temperature: -8.1, weather_code: 71, wind_speed_10m: 14, precipitation: 0 },
+  daily: { time: [0, 1, 2, 3, 4, 5, 6].map(day), weather_code: [71, 3, 0, 61, 3, 1, 0], temperature_2m_max: [-1, 2, 4, 5, 3, 2, 1], temperature_2m_min: [-7, -5, -3, 0, -2, -4, -6], precipitation_probability_max: [80, 10, 0, 70, 20, 5, 0], precipitation_sum: [2, 0, 0, 4, 0, 0, 0] },
+});
+const state = { hosts: new Set(), writes: [], tasks: [{ id: '1', content: 'Send the co-op form', due: { date: day(0), string: 'today', is_recurring: false }, priority: 1, is_deleted: false, checked: false }], todoistOk: true };
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+
+async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
+  const ctx = await chromium.launchPersistentContext(profile, {
+    executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', viewport: size, deviceScaleFactor: 2, hasTouch: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'],
+    args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(mic ? [`--use-file-for-fake-audio-capture=${micFile(mic)}%noloop`] : [])],
+  });
+  await ctx.route((u) => u.hostname !== 'localhost', async (route) => {
+    const req = route.request();
+    const u = new URL(req.url());
+    state.hosts.add(u.hostname);
+    if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+    const json = (body, status = 200) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
+    if (u.hostname === 'geocoding-api.open-meteo.com') return json({ results: [{ name: 'Toronto', admin1: 'Ontario', country: 'Canada', latitude: 43.7, longitude: -79.42, timezone: 'America/Toronto' }] });
+    if (u.hostname === 'api.open-meteo.com') return json(weather());
+    if (u.hostname === 'api.todoist.com') {
+      if (req.headers().authorization !== 'Bearer fake-token') return json({}, 401);
+      if (req.method() === 'POST') {
+        const b = req.postDataJSON();
+        state.writes.push({ path: u.pathname, body: b });
+        if (!state.todoistOk) return route.abort('failed');
+        const t = { id: String(state.tasks.length + 1), content: b.content ?? b.text, due: { date: day(1), string: 'tomorrow', is_recurring: false }, priority: 1 };
+        state.tasks.push(t);
+        return json(t);
+      }
+      return json({ results: state.tasks, next_cursor: null });
+    }
+    return route.abort('blockedbyclient');
+  });
+  const page = ctx.pages()[0] ?? (await ctx.newPage());
+  const problems = [];
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
+  page.on('pageerror', (e) => problems.push(`page: ${e.message}`));
+  return { ctx, page, problems };
+}
+const text = (page, id) => page.locator(id).textContent();
+const engine = (page) => page.waitForFunction(() => globalThis.nova?.ears.engineReady, null, { timeout: 60_000 });
+const brain = (page) => page.waitForFunction(() => globalThis.nova?.brain.state() === 'ready', null, { timeout: 60_000 });
+async function ask(page, q) {
+  const n = await page.evaluate(() => globalThis.nova.latencies.length);
+  if (!(await page.locator('#composer').isVisible())) await page.click('#btn-type');
+  await page.fill('#ask', q);
+  await page.press('#ask', 'Enter');
+  await page.waitForFunction((k) => globalThis.nova.latencies.length > k, n, { timeout: 15_000 });
+  const said = await text(page, '#nova');
+  await page.waitForFunction(() => !globalThis.nova.mouth.speaking() && !globalThis.nova.assistant.busy(), null, { timeout: 40_000 });
+  const l = await page.evaluate(() => globalThis.nova.latencies.at(-1));
+  return { said, last: await text(page, '#nova'), ms: l.ms, filler: l.filler };
+}
+
+const profile = mkdtempSync(join(tmpdir(), 'nova-e2e-'));
+const parts = {
+  async setup() {
+    const { ctx, page, problems } = await open(profile);
+    await page.goto(`${URL0}?test`);
+    await page.screenshot({ path: join(shots, 'setup-1.png') });
+    await page.getByRole('button', { name: /^Download/ }).click();
+    await page.getByRole('button', { name: 'Allow microphone' }).click({ timeout: 60_000 });
+    await page.getByPlaceholder('City name').fill('Toronto');
+    await page.getByRole('button', { name: 'Find city' }).click();
+    await page.getByRole('button', { name: /Toronto, Ontario/ }).click();
+    await engine(page);
+    await brain(page);
+    check('Setup: download, microphone, city', !(await page.locator('#setup').isVisible()) && (await page.evaluate(() => globalThis.nova.ears.mic)) === 'live');
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: join(shots, 'home.png') });
+    check('Weather shows in the corner', /-3°/.test(await text(page, '#corner-right')), await text(page, '#corner-right'));
+    const info = await page.evaluate(() => ({ s: globalThis.nova.speechInfo, b: globalThis.nova.brain.loadMs }));
+    console.log('      loading', JSON.stringify(info));
+
+    const typed = {};
+    for (const q of ['what time is it', "what's the weather tomorrow", 'start a 25 minute timer', 'how much time is left', 'what tasks do I have today', 'who emailed me', 'stop the timer', 'why do cats purr?', 'dance']) {
+      typed[q] = await ask(page, q);
+      console.log(`      ${typed[q].ms} ms  ${q} -> ${typed[q].said}${typed[q].last !== typed[q].said ? ` ... ${typed[q].last}` : ''}`);
+      if (/weather|25/.test(q)) await page.screenshot({ path: join(shots, `card-${q.replace(/\W+/g, '-')}.png`) });
+    }
+    check('Built-in commands answer in under 300 ms', Object.entries(typed).filter(([q]) => !/cats/.test(q)).every(([, r]) => r.ms < 300));
+    check('Chat starts within 3 seconds', typed['why do cats purr?'].ms <= 3000, `${typed['why do cats purr?'].ms} ms`);
+    check('Tasks and email ask to connect when not set up', /connect|settings/i.test(typed['what tasks do I have today'].said) && /connect|settings/i.test(typed['who emailed me'].said));
+
+    await page.click('#btn-settings');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(shots, 'settings.png') });
+    await page.getByLabel('Todoist API token').fill('fake-token');
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await page.getByText('Connected. Try').waitFor({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Run speed test' }).click();
+    await page.getByText('Estimated reply in conversation').waitFor({ timeout: 60_000 });
+    await page.locator('#sec-test').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: join(shots, 'speed-test.png') });
+    console.log((await page.locator('#settings table').innerText()).replace(/^/gm, '      '));
+    await page.getByRole('button', { name: 'Dancing' }).click();
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: join(shots, 'preview.png') });
+    await page.getByRole('button', { name: 'Done' }).click();
+
+    const list = await ask(page, 'what tasks do I have today');
+    await page.screenshot({ path: join(shots, 'tasks.png') });
+    check('Todoist list', /co-op form/i.test(list.said) || /co-op form/i.test(await text(page, '#card')), list.said);
+    await ask(page, 'add a task to call the recruiter tomorrow');
+    check('Typed task is added once', state.writes.length === 1, JSON.stringify(state.writes));
+    state.todoistOk = false;
+    const failed = await ask(page, 'add a task to buy milk tomorrow');
+    check('A failed add is never called done, and never repeated', state.writes.length === 2 && !/^(added|done)/i.test(failed.last), failed.last);
+    state.todoistOk = true;
+
+    await page.evaluate(() => globalThis.nova.settings.set({ demo: true }));
+    const mail = await ask(page, 'what did the WestJet email say');
+    await page.screenshot({ path: join(shots, 'email-demo.png') });
+    check('Demo email is labelled as a sample', /sample|demo/i.test(await text(page, '#card')), mail.said);
+    await page.evaluate(() => globalThis.nova.settings.set({ demo: false }));
+    check('No blocked scripts or page errors in setup and use', problems.filter((p) => !/ERR_FAILED/.test(p)).length === 0, problems.join(' | ').slice(0, 600));
+    await ctx.close();
+  },
+
+  async voice() {
+    for (const [clip, want] of [['hey-nova-time.wav', /\d:\d\d/], ['hey-nova-weather.wav', /tomorrow|degrees|overcast|cloud/i], ['hey-nova-fact.wav', /./], ['near-miss.wav', null]]) {
+      const { ctx, page, problems } = await open(profile, { mic: clip });
+      await page.goto(`${URL0}?test`);
+      await engine(page);
+      await brain(page);
+      await page.evaluate(() => { globalThis.moods = []; new MutationObserver(() => globalThis.moods.push(document.querySelector('#character svg').dataset.mood)).observe(document.querySelector('#character svg'), { attributes: true, attributeFilter: ['data-mood'] }); });
+      await page.click('#btn-mic');
+      const got = await page.waitForFunction(() => globalThis.nova.latencies[0], null, { timeout: want ? 20_000 : 9000 }).then((h) => h.jsonValue()).catch(() => null);
+      const you = await text(page, '#you');
+      if (want) {
+        const said = await text(page, '#nova');
+        await page.screenshot({ path: join(shots, `voice-${clip}.png`) });
+        check(`Voice: ${clip}`, got && got.ms <= 3000 && want.test(said), got ? `${got.ms} ms after speech ended; heard "${you}"; said "${said}"; moods ${[...new Set(await page.evaluate(() => globalThis.moods))].join(' ')}` : 'no reply');
+      } else check('A similar phrase does not wake Nova', got === null, you ?? '');
+      if (problems.length) console.log('      ', problems.join(' | ').slice(0, 400));
+      await ctx.close();
+    }
+  },
+
+  async offline() {
+    let s = await open(profile);
+    await s.page.goto(`${URL0}?test`);
+    await s.page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+    await s.ctx.close();
+    serverUp = false;
+    s = await open(profile, { size: { width: 736, height: 414 } });
+    await s.ctx.setOffline(true);
+    await s.page.goto(`${URL0}?test`);
+    await engine(s.page);
+    await brain(s.page);
+    const t = await ask(s.page, 'what time is it');
+    const c = await ask(s.page, 'why is the sky blue?');
+    const w = await ask(s.page, 'what tasks do I have today');
+    await s.page.screenshot({ path: join(shots, 'offline.png') });
+    check('Opens and talks with no internet and no server', /\d:\d\d/.test(t.said) && c.said.length > 5 && c.ms <= 3000, `${t.said} | ${c.ms} ms ${c.said}`);
+    check('Tasks explain that they need internet', /offline|internet|reach/i.test(w.said), w.said);
+    await s.ctx.close();
+    serverUp = true;
+  },
+
+  async portrait() {
+    const s = await open(profile, { size: { width: 414, height: 896 } });
+    await s.page.goto(`${URL0}?test`);
+    await engine(s.page);
+    await ask(s.page, 'what is the weather today');
+    await s.page.screenshot({ path: join(shots, 'portrait.png') });
+    await s.ctx.close();
+  },
+};
+
+/** Lets each part run on its own, without going through setup by hand. */
+async function prepare() {
+  const { ctx, page } = await open(profile);
+  await page.goto(`${URL0}?test`);
+  await page.evaluate(async () => {
+    const { models, settings } = globalThis.nova;
+    for (const g of ['speech', 'smol']) await models.install(g, () => {});
+    settings.set({ setupDone: true, cityLabel: 'Toronto', latitude: 43.7, longitude: -79.42, timeZone: 'America/Toronto' });
+  });
+  await ctx.close();
+}
+
+try {
+  if (only && !only.split(',').includes('setup')) await prepare();
+  for (const [name, run] of Object.entries(parts)) if (!only || only.split(',').includes(name)) await run().catch((e) => check(`${name} finished`, false, e.message.split('\n').slice(0, 6).join(' ')));
+  const allowed = ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'api.todoist.com', 'gmail.googleapis.com'];
+  check('Only the listed services were contacted', [...state.hosts].every((x) => allowed.includes(x)), [...state.hosts].join(', '));
+} finally {
+  server.close();
+  rmSync(profile, { recursive: true, force: true });
+}
+const bad = results.filter((r) => !r.ok).length;
+console.log(`\n${results.length - bad} passed, ${bad} failed`);
+process.exit(bad ? 1 : 0);

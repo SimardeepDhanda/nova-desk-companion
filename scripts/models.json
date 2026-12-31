@@ -1,0 +1,57 @@
+{
+  "groups": {
+    "speech": {
+      "title": "Hearing",
+      "license": "Apache-2.0 (k2-fsa wake word and speech models), MIT (Silero voice detector)",
+      "sources": [
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01.tar.bz2",
+          "sha256": "f170013b4716e41b62b9bfd809687c207cef798ef9bc6534d524e17af9b6561a",
+          "members": {
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/encoder-epoch-12-avg-2-chunk-16-left-64.int8.onnx": "kws-encoder.onnx",
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/decoder-epoch-12-avg-2-chunk-16-left-64.onnx": "kws-decoder.onnx",
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/joiner-epoch-12-avg-2-chunk-16-left-64.int8.onnx": "kws-joiner.onnx",
+            "sherpa-onnx-kws-zipformer-gigaspeech-3.3M-2024-01-01/tokens.txt": "kws-tokens.txt"
+          }
+        },
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-gigaspeech-2023-12-12.tar.bz2",
+          "sha256": "d57181413c608f04c91ee6084586a3d3ad7ad75d1ff825387f11b85e16d826e7",
+          "members": {
+            "sherpa-onnx-zipformer-gigaspeech-2023-12-12/encoder-epoch-30-avg-1.int8.onnx": "asr-encoder.onnx",
+            "sherpa-onnx-zipformer-gigaspeech-2023-12-12/decoder-epoch-30-avg-1.onnx": "asr-decoder.onnx",
+            "sherpa-onnx-zipformer-gigaspeech-2023-12-12/joiner-epoch-30-avg-1.int8.onnx": "asr-joiner.onnx",
+            "sherpa-onnx-zipformer-gigaspeech-2023-12-12/tokens.txt": "asr-tokens.txt"
+          }
+        },
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx",
+          "sha256": "9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6",
+          "name": "vad.onnx"
+        }
+      ]
+    },
+    "lfm": {
+      "title": "Thinking: LFM2.5 230M",
+      "license": "LFM Open License v1.0 (Liquid AI)",
+      "optional": true,
+      "sources": [
+        {
+          "url": "https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-QAD-Q4_0.gguf",
+          "name": "lfm.gguf"
+        }
+      ]
+    },
+    "smol": {
+      "title": "Thinking: SmolLM2 135M (backup)",
+      "license": "Apache-2.0 (Hugging Face)",
+      "sources": [
+        {
+          "url": "https://files.pythonhosted.org/packages/06/be/9df8343f073e455d94f4acda2c211e84dec4d2879ee959c8dfbaa40d7d1b/llm_smollm2-0.1.2-py3-none-any.whl",
+          "sha256": "bcc81830d10ce7d9e76640cad826a4b79ed3e4547c78a0be5c4f2fb0e2448c70",
+          "members": { "llm_smollm2/SmolLM2-135M-Instruct.Q4_1.gguf": "smol.gguf" }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta http-equiv="Content-Security-Policy" content="%CSP%">
+  <title>Nova</title>
+  <meta name="description" content="A small star who lives on your desk.">
+  <meta name="theme-color" content="#12142b">
+  <meta name="referrer" content="no-referrer">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Nova">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
+</head>
+<body>
+  <div id="sky" aria-hidden="true"></div>
+  <main id="app">
+    <header id="corner-left"><time id="clock"></time><span id="date"></span></header>
+    <button id="corner-right" type="button" aria-label="Weather" hidden></button>
+    <button id="character" type="button" aria-label="Talk to Nova"></button>
+    <button id="timer" type="button" hidden aria-label="Timer"></button>
+    <aside id="card" hidden aria-live="polite"></aside>
+    <section id="captions" aria-live="polite"><p id="you"></p><p id="nova"></p></section>
+    <form id="composer" hidden autocomplete="off">
+      <label class="sr" for="ask">Type to Nova</label>
+      <input id="ask" type="text" enterkeyhint="send" maxlength="300" placeholder="Ask or type a command">
+      <button type="submit" class="primary">Send</button>
+    </form>
+    <nav id="controls">
+      <button id="btn-mic" type="button"></button>
+      <button id="btn-type" type="button" aria-label="Type instead"></button>
+      <button id="btn-settings" type="button" aria-label="Settings"></button>
+    </nav>
+    <button id="status" type="button" hidden></button>
+  </main>
+  <dialog id="settings" aria-label="Settings"></dialog>
+  <dialog id="setup" aria-label="Set up Nova"></dialog>
+  <div id="dim" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

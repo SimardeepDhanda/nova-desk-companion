@@ -43,8 +43,11 @@ export interface Services {
   random?: () => number;
 }
 
-/** Say something by now if the real answer isn't ready. Leaves room under 3 seconds for the voice to start. */
-export const FILLER_MS = 1400;
+/**
+ * Counted from the moment the person stops talking. If the real answer isn't ready by then,
+ * Nova says something short. It leaves room under 3 seconds for the voice to start.
+ */
+export const FILLER_MS = 2100;
 /** Give up on the language model if it still has no sentence by now. */
 export const CHAT_GIVE_UP_MS = 9000;
 const MAX_CHAT_SENTENCES = 3;
@@ -92,7 +95,7 @@ export class Assistant {
   }
 
   /** Runs one request from start to finish. A newer request cancels an older one. */
-  async handle(raw: string, fromVoice: boolean): Promise<Intent['type'] | 'followup'> {
+  async handle(raw: string, fromVoice: boolean, alreadyWaitedMs = 0): Promise<Intent['type'] | 'followup'> {
     this.cancel();
     const ctl = new AbortController();
     this.current = ctl;
@@ -107,7 +110,7 @@ export class Assistant {
     const armFiller = (kind: keyof typeof FILLERS) => {
       fillerTimer = setTimeout(() => {
         if (!spoke && !ctl.signal.aborted) say(this.lines.pick(`filler-${kind}`, FILLERS[kind]), true);
-      }, FILLER_MS);
+      }, Math.max(250, FILLER_MS - alreadyWaitedMs));
     };
     let label: Intent['type'] | 'followup' = 'chat';
     try {

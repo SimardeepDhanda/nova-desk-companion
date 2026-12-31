@@ -59,6 +59,7 @@ export function htmlToText(html: string): string {
   return tidy(doc.body?.textContent ?? '');
 }
 
+// eslint-disable-next-line no-misleading-character-class -- these are single invisible characters
 const tidy = (s: string) => s.replace(/\r/g, '').replace(/[\u200b-\u200f\u2060\ufeff\u00ad\u034f]/g, '').replace(/[^\S\n]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 
 export function removeQuoted(text: string): string {

@@ -1,18 +1,22 @@
 {
   "name": "nova-desk-companion",
   "version": "1.0.0",
-  "description": "Local-first desk companion PWA",
-  "main": "index.js",
+  "description": "Nova, a private desk companion that lives on a spare iPhone",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "vitest run",
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview --host",
+    "lint": "oxlint src tests scripts",
+    "typecheck": "tsc",
+    "models": "node scripts/fetch-models.mjs",
+    "e2e": "node scripts/e2e.mjs"
   },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/SimardeepDhanda/nova-desk-companion.git"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/SimardeepDhanda/nova-desk-companion/issues"
   },
@@ -29,5 +33,7 @@
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"
-  }
+  },
+  "type": "module",
+  "private": true
 }

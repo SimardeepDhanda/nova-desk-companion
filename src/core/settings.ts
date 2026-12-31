@@ -21,6 +21,7 @@ export interface Settings {
   confirmVoiceTasks: boolean;
   keepListening: boolean;
   brain: 'auto' | 'lfm' | 'smol' | 'off';
+  accelerator: 'cpu' | 'gpu';
   demo: boolean;
   googleClientId: string;
   reduceMotion: boolean;
@@ -49,6 +50,7 @@ export const DEFAULTS: Settings = {
   confirmVoiceTasks: true,
   keepListening: false,
   brain: 'auto',
+  accelerator: 'cpu',
   demo: false,
   googleClientId: (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '',
   reduceMotion: false,
