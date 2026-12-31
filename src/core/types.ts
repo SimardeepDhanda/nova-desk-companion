@@ -1,0 +1,63 @@
+export type TaskRange = 'today' | 'overdue' | 'tomorrow' | 'upcoming';
+export type WeatherWhen = 'now' | 'today' | 'tomorrow';
+export type MailKind = 'reply_check' | 'latest' | 'unread' | 'event_time' | 'search';
+
+/** Everything Nova can be asked to do. The router is the only thing that creates these. */
+export type Intent =
+  | { type: 'get_time' }
+  | { type: 'get_date' }
+  | { type: 'get_weather'; when: WeatherWhen; aspect: 'general' | 'rain' | 'clothes' }
+  | { type: 'list_tasks'; range: TaskRange }
+  | { type: 'add_task'; text: string; reminder: boolean }
+  | { type: 'mail'; kind: MailKind; who: string; topic: string }
+  | { type: 'start_timer'; seconds: number; label: string }
+  | { type: 'stop_timer' }
+  | { type: 'timer_status' }
+  | { type: 'start_pomodoro' }
+  | { type: 'calc'; expression: string; value: number }
+  | { type: 'convert'; value: number; from: string; to: string; result: number }
+  | { type: 'smalltalk'; key: SmallTalkKey }
+  | { type: 'brief' }
+  | { type: 'stop' }
+  | { type: 'sleep' }
+  | { type: 'wake' }
+  | { type: 'mute' }
+  | { type: 'yes' }
+  | { type: 'no' }
+  | { type: 'unsupported'; what: 'mail_write' | 'task_write' | 'other' }
+  | { type: 'clarify'; about: 'task_text' | 'timer_length' | 'mail_who' }
+  | { type: 'chat'; text: string };
+
+export type SmallTalkKey =
+  | 'hello' | 'morning' | 'night' | 'thanks' | 'how_are_you' | 'who_are_you' | 'what_can_you_do'
+  | 'joke' | 'fact' | 'love' | 'dance' | 'coin' | 'dice' | 'bye' | 'sorry' | 'compliment' | 'motivate';
+
+export interface Routed {
+  intent: Intent;
+  /**
+   * True when nothing the person could still say would usefully change the request,
+   * so Nova can answer without waiting out the full end-of-speech pause.
+   */
+  complete: boolean;
+}
+
+export type Mood =
+  | 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy' | 'confused'
+  | 'sleeping' | 'waking' | 'error' | 'muted' | 'dancing';
+
+export interface Card {
+  kind: 'tasks' | 'mail' | 'weather' | 'note';
+  title: string;
+  source: string;
+  /** Set for sample data, so it can never be mistaken for the real account. */
+  demo?: boolean;
+  rows: { main: string; sub?: string; href?: string }[];
+}
+
+export interface Reply {
+  say: string;
+  mood?: Mood;
+  card?: Card;
+  /** Listen again straight away, because Nova asked something. */
+  expectReply?: boolean;
+}

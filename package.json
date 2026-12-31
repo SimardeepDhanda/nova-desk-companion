@@ -1,0 +1,33 @@
+{
+  "name": "nova-desk-companion",
+  "version": "1.0.0",
+  "description": "Local-first desk companion PWA",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SimardeepDhanda/nova-desk-companion.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/SimardeepDhanda/nova-desk-companion/issues"
+  },
+  "homepage": "https://github.com/SimardeepDhanda/nova-desk-companion#readme",
+  "dependencies": {
+    "@wllama/wllama": "^4.1.0",
+    "@wllama/wllama-compat": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "jsdom": "^31.3.0",
+    "oxlint": "^1.100.0",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

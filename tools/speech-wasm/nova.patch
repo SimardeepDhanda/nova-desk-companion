@@ -1,0 +1,134 @@
+diff --git a/wasm/wasm-common.cmake b/wasm/wasm-common.cmake
+index d96a001..49fd742 100644
+--- a/wasm/wasm-common.cmake
++++ b/wasm/wasm-common.cmake
+@@ -2,20 +2,14 @@
+ # Include this file from wasm/nodejs/CMakeLists.txt and wasm/web/CMakeLists.txt.
+ 
+ set(exported_functions
+-  #tts
+-  PrintOfflineTtsConfig
+-  SherpaOnnxCreateOfflineTts
+-  SherpaOnnxDestroyOfflineTts
+-  SherpaOnnxDestroyOfflineTtsGeneratedAudio
+-  SherpaOnnxDestroyOfflineTtsLang
+-  SherpaOnnxOfflineTtsGenerate
+-  SherpaOnnxOfflineTtsGenerateWithCallback
+-  SherpaOnnxOfflineTtsGenerateWithConfig
+-  SherpaOnnxOfflineTtsLang
+-  SherpaOnnxOfflineTtsNumSpeakers
+-  SherpaOnnxOfflineTtsSampleRate
+-  SherpaOnnxWriteWave
+-  # streaming asr
++  SherpaOnnxAcceptWaveformOffline
++  SherpaOnnxCreateOfflineRecognizer
++  SherpaOnnxCreateOfflineStream
++  SherpaOnnxDecodeOfflineStream
++  SherpaOnnxDestroyOfflineRecognizer
++  SherpaOnnxDestroyOfflineStream
++  SherpaOnnxDestroyOfflineStreamResultJson
++  SherpaOnnxGetOfflineStreamResultAsJson
+   SherpaOnnxCreateOnlineRecognizer
+   SherpaOnnxCreateOnlineStream
+   SherpaOnnxDecodeOnlineStream
+@@ -33,24 +27,6 @@ set(exported_functions
+   SherpaOnnxOnlineStreamIsEndpoint
+   SherpaOnnxOnlineStreamReset
+   SherpaOnnxOnlineStreamSetOption
+-  # non-streaming ASR
+-  PrintOfflineRecognizerConfig
+-  SherpaOnnxAcceptWaveformOffline
+-  SherpaOnnxCreateOfflineRecognizer
+-  SherpaOnnxCreateOfflineStream
+-  SherpaOnnxDecodeMultipleOfflineStreams
+-  SherpaOnnxDecodeOfflineStream
+-  SherpaOnnxDestroyOfflineRecognizer
+-  SherpaOnnxDestroyOfflineRecognizerResult
+-  SherpaOnnxDestroyOfflineStream
+-  SherpaOnnxDestroyOfflineStreamResultJson
+-  SherpaOnnxGetOfflineStreamResult
+-  SherpaOnnxGetOfflineStreamResultAsJson
+-  SherpaOnnxOfflineStreamGetOption
+-  SherpaOnnxOfflineStreamHasOption
+-  SherpaOnnxOfflineStreamSetOption
+-  SherpaOnnxOfflineRecognizerSetConfig
+-  # online kws
+   SherpaOnnxCreateKeywordSpotter
+   SherpaOnnxCreateKeywordStream
+   SherpaOnnxDecodeKeywordStream
+@@ -59,7 +35,6 @@ set(exported_functions
+   SherpaOnnxGetKeywordResult
+   SherpaOnnxIsKeywordStreamReady
+   SherpaOnnxResetKeywordStream
+-  # VAD
+   SherpaOnnxCreateCircularBuffer
+   SherpaOnnxDestroyCircularBuffer
+   SherpaOnnxCircularBufferPush
+@@ -92,54 +67,7 @@ set(exported_functions
+   SherpaOnnxDestroySpeechSegment
+   SherpaOnnxVoiceActivityDetectorReset
+   SherpaOnnxVoiceActivityDetectorFlush
+-  # Speaker diarization
+-  SherpaOnnxCreateOfflineSpeakerDiarization
+-  SherpaOnnxDestroyOfflineSpeakerDiarization
+-  SherpaOnnxOfflineSpeakerDiarizationDestroyResult
+-  SherpaOnnxOfflineSpeakerDiarizationDestroySegment
+-  SherpaOnnxOfflineSpeakerDiarizationGetSampleRate
+-  SherpaOnnxOfflineSpeakerDiarizationProcess
+-  SherpaOnnxOfflineSpeakerDiarizationProcessWithCallback
+-  SherpaOnnxOfflineSpeakerDiarizationResultGetNumSegments
+-  SherpaOnnxOfflineSpeakerDiarizationResultSortByStartTime
+-  SherpaOnnxOfflineSpeakerDiarizationSetConfig
+-  #
+   SherpaOnnxFileExists
+-  SherpaOnnxReadWave
+-  SherpaOnnxReadWaveFromBinaryData
+-  SherpaOnnxFreeWave
+-  SherpaOnnxWriteWave
+-  # speech enhancement
+-  SherpaOnnxCreateOfflineSpeechDenoiser
+-  SherpaOnnxCreateOnlineSpeechDenoiser
+-  SherpaOnnxDestroyDenoisedAudio
+-  SherpaOnnxDestroyOfflineSpeechDenoiser
+-  SherpaOnnxDestroyOnlineSpeechDenoiser
+-  SherpaOnnxOfflineSpeechDenoiserGetSampleRate
+-  SherpaOnnxOfflineSpeechDenoiserRun
+-  SherpaOnnxOnlineSpeechDenoiserGetFrameShiftInSamples
+-  SherpaOnnxOnlineSpeechDenoiserGetSampleRate
+-  SherpaOnnxOnlineSpeechDenoiserRun
+-  SherpaOnnxOnlineSpeechDenoiserFlush
+-  SherpaOnnxOnlineSpeechDenoiserReset
+-  # punctuation
+-  SherpaOnnxCreateOfflinePunctuation
+-  SherpaOnnxDestroyOfflinePunctuation
+-  SherpaOfflinePunctuationAddPunct
+-  SherpaOfflinePunctuationFreeText
+-  SherpaOnnxCreateOnlinePunctuation
+-  SherpaOnnxDestroyOnlinePunctuation
+-  SherpaOnnxOnlinePunctuationAddPunct
+-  SherpaOnnxOnlinePunctuationFreeText
+-  # forced alignment
+-  SherpaOnnxCreateForcedAligner
+-  SherpaOnnxDestroyForcedAligner
+-  SherpaOnnxForcedAlignerCreateStream
+-  SherpaOnnxForcedAlignerCompute
+-  SherpaOnnxDestroyForcedAlignmentResult
+-  # version
+-  SherpaOnnxGetGitDate
+-  SherpaOnnxGetGitSha1
+   SherpaOnnxGetVersionStr
+   SherpaOnnxGetOnnxruntimeVersionStr
+ )
+@@ -151,9 +79,9 @@ endforeach()
+ list(JOIN mangled_exported_functions "," all_exported_functions)
+ 
+ include_directories(${CMAKE_SOURCE_DIR})
+-set(MY_FLAGS " -sWASM_BIGINT=1 -s FORCE_FILESYSTEM=1 -s INITIAL_MEMORY=512MB -s ALLOW_MEMORY_GROWTH=1")
+-string(APPEND MY_FLAGS " -sSTACK_SIZE=10485760 ") # 10MB
++set(MY_FLAGS " -sWASM_BIGINT=1 -s FORCE_FILESYSTEM=1 -s INITIAL_MEMORY=64MB -s ALLOW_MEMORY_GROWTH=1")
++string(APPEND MY_FLAGS " -sSTACK_SIZE=5242880 ") # 10MB
+ string(APPEND MY_FLAGS " -sALLOW_TABLE_GROWTH ")
+ string(APPEND MY_FLAGS " -sEXPORTED_FUNCTIONS=[_CopyHeap,_malloc,_free,${all_exported_functions}] ")
+ string(APPEND MY_FLAGS " -sEXPORTED_RUNTIME_METHODS=['ccall','stringToUTF8','setValue','getValue','lengthBytesUTF8','UTF8ToString','HEAPU8','HEAP16','HEAP32','HEAPU32','HEAPF32','HEAPF64','addFunction','removeFunction','FS'] ")
+-string(APPEND MY_FLAGS " -sMODULARIZE=1 ")
++string(APPEND MY_FLAGS " -sMODULARIZE=1 -sENVIRONMENT=web,worker,node ")
