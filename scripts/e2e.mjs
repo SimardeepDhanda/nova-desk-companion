@@ -61,7 +61,7 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
     executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', viewport: size, deviceScaleFactor: 2, hasTouch: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'],
     args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(mic ? [`--use-file-for-fake-audio-capture=${micFile(mic)}%noloop`] : [])],
   });
-  await ctx.route((u) => u.hostname !== 'localhost', async (route) => {
+  await ctx.route((u) => u.protocol.startsWith('http') && u.hostname !== 'localhost', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     if (state.offline) return route.abort('internetdisconnected');
