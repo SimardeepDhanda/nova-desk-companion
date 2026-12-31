@@ -20,6 +20,8 @@ export interface Settings {
   quietEnabled: boolean;
   confirmVoiceTasks: boolean;
   keepListening: boolean;
+  /** Closes the microphone during replies, because iPhones turn other sound down while it is open. */
+  micOffWhileTalking: boolean;
   brain: 'auto' | 'lfm' | 'smol' | 'off';
   accelerator: 'cpu' | 'gpu';
   demo: boolean;
@@ -49,6 +51,7 @@ export const DEFAULTS: Settings = {
   quietEnabled: false,
   confirmVoiceTasks: true,
   keepListening: false,
+  micOffWhileTalking: false,
   brain: 'auto',
   accelerator: 'cpu',
   demo: false,

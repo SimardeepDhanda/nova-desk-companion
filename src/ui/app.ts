@@ -53,6 +53,7 @@ export class App {
   private asleep = false;
   private endMood: Mood = 'idle';
   private expectReply = false;
+  private micResting = false;
   private measuring: { what: string; since: number; voice: boolean } | null = null;
   private sleepTimer: ReturnType<typeof setTimeout> | undefined;
   private captionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -62,7 +63,14 @@ export class App {
   constructor() {
     const S = () => this.settings.get();
     this.mouth = new Mouth({
-      onStart: () => this.ears.gate(true),
+      onStart: () => {
+        this.ears.gate(true);
+        if (this.settings.get().micOffWhileTalking && this.ears.mic === 'live' && !this.mouth.silent) {
+          this.micResting = true;
+          this.ears.closeMic();
+          this.audioSession('playback');
+        }
+      },
       onSentence: (t) => this.caption(t),
       onWord: (n) => this.character.word(n),
       onEnd: () => this.finishedTalking(),
@@ -274,6 +282,7 @@ export class App {
     }
     if (this.muted) return this.caption('I\'m muted. Tap the microphone button first.');
     if (!this.ears.engineReady) return this.showComposer(true);
+    this.micResting = false;
     if (this.ears.mic !== 'live' && !(await this.openMic())) return this.showComposer(true);
     this.beginListening();
   }
@@ -346,12 +355,24 @@ export class App {
     const again = this.expectReply || (this.settings.get().keepListening && mood !== 'error');
     this.expectReply = false;
     // Leave the tail of her own voice out of the microphone.
-    setTimeout(() => {
+    setTimeout(async () => {
       if (this.mouth.speaking() || this.assistant.busy()) return;
+      if (this.micResting) {
+        this.micResting = false;
+        this.audioSession('auto');
+        if (!this.muted && !document.hidden) await this.openMic();
+        if (this.mouth.speaking() || this.assistant.busy()) return;
+      }
       this.ears.gate(false);
       if (again && !this.muted && this.ears.engineReady && this.ears.mic === 'live') this.beginListening();
       else this.updateEars();
     }, 300);
+  }
+
+  /** Tells iPhones which volume to use. Other browsers do not have this. */
+  private audioSession(type: 'auto' | 'playback'): void {
+    const s = (navigator as { audioSession?: { type: string } }).audioSession;
+    if (s) s.type = type;
   }
 
   private mark(filler: boolean): void {
@@ -582,6 +603,7 @@ export class App {
     };
     const s = this.settings.get();
     if (!s.setupDone) return void (el.hidden = true);
+    if (this.micResting) return void (el.hidden = true);
     if (this.muted) return show('Microphone off. Tap to turn on', () => void this.setMuted(false), true);
     if (this.speechError) return show('Hearing isn\'t working. Tap to retry', () => void this.startSpeech(), true);
     if (this.ears.mic === 'blocked') return show('Microphone access is off. Tap for help', () => this.openSettings('help-mic'), true);

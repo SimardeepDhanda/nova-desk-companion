@@ -38,6 +38,7 @@
       "sources": [
         {
           "url": "https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF/resolve/main/LFM2.5-230M-QAD-Q4_0.gguf",
+          "sha256": "e75f83268de11b2a1bcfab5f3b5c5c0c97569ddbbc0990aad88437e45b8ba292",
           "name": "lfm.gguf"
         }
       ]

@@ -210,6 +210,7 @@ export class Panels {
       this.select('wakeSensitivity', 'Wake sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'Raise it if you get ignored. Lower it if Nova wakes on her own.'),
       h('div', { class: 'stack' }, h('span', {}, 'Names to know'), h('small', {}, 'One per line, so they are heard correctly. "professor = Helen Osei" tells Nova who you mean.'), vocab),
       this.toggle('keepListening', 'Keep listening after a reply', 'Lets you carry on without the wake phrase.'),
+      this.toggle('micOffWhileTalking', 'Rest the microphone while talking', 'Try this if Nova sounds quiet or crackly. iPhones turn sound down while the microphone is on. You can still tap her to interrupt.'),
       this.toggle('speak', 'Speak out loud', 'Off shows captions only.'),
       this.select('voiceURI', 'Voice', [['', 'Best on this phone'], ...voices.map((v): [string, string] => [v.uri, `${v.name} (${v.lang})`])], voices.length ? 'Better voices: iPhone Settings, Accessibility, Spoken Content, Voices.' : 'No on-device English voice was found, so replies are captions only.'),
       range('voiceRate', 'Speaking speed', 0.8, 1.4),

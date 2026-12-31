@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright-core';
+import { chromium, devices, webkit } from 'playwright-core';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dist = join(root, 'dist');
@@ -27,6 +27,7 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const URL0 = `http://localhost:${server.address().port}/nova/`;
 
 const only = process.argv[2]; // for example "voice,offline"
+const safari = only === 'safari';
 const results = [];
 const check = (name, ok, detail = '') => {
   results.push({ name, ok: !!ok, detail });
@@ -56,13 +57,14 @@ const state = { hosts: new Set(), writes: [], tasks: [{ id: '1', content: 'Send 
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
 async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
-  const ctx = await chromium.launchPersistentContext(profile, {
+  const ctx = safari ? await webkit.launchPersistentContext(profile, { ...devices['iPhone 11 landscape'] }) : await chromium.launchPersistentContext(profile, {
     executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', viewport: size, deviceScaleFactor: 2, hasTouch: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'],
     args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(mic ? [`--use-file-for-fake-audio-capture=${micFile(mic)}%noloop`] : [])],
   });
   await ctx.route((u) => u.hostname !== 'localhost', async (route) => {
     const req = route.request();
     const u = new URL(req.url());
+    if (state.offline) return route.abort('internetdisconnected');
     state.hosts.add(u.hostname);
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     const json = (body, status = 200) => route.fulfill({ status, headers: cors, contentType: 'application/json', body: JSON.stringify(body) });
@@ -180,6 +182,7 @@ const parts = {
       const you = await text(page, '#you');
       if (want) {
         const said = await text(page, '#nova');
+        await page.waitForTimeout(500);
         await page.screenshot({ path: join(shots, `voice-${clip}.png`) });
         check(`Voice: ${clip}`, got && got.ms <= 3000 && want.test(said), got ? `${got.ms} ms after speech ended; heard "${you}"; said "${said}"; moods ${[...new Set(await page.evaluate(() => globalThis.moods))].join(' ')}` : 'no reply');
       } else check('A similar phrase does not wake Nova', got === null, you ?? '');
@@ -194,6 +197,7 @@ const parts = {
     await s.page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
     await s.ctx.close();
     serverUp = false;
+    state.offline = true;
     s = await open(profile, { size: { width: 736, height: 414 } });
     await s.ctx.setOffline(true);
     await s.page.goto(`${URL0}?test`);
@@ -208,6 +212,46 @@ const parts = {
     check('Tasks explain that they need internet', /offline|internet|reach/i.test(w.said), w.said);
     await s.ctx.close();
     serverUp = true;
+    state.offline = false;
+  },
+
+  // Safari's engine on Linux, shaped like an iPhone 11. Not the same as a real iPhone, but close enough to catch
+  // missing features. It has no fake microphone, so speech goes through the built-in self test.
+  // Needs `npx playwright-core install --with-deps webkit`, so it only runs when asked for by name.
+  async safari() {
+    const { ctx, page, problems } = await open(profile);
+    await page.goto(`${URL0}?test`);
+    await page.screenshot({ path: join(shots, 'safari-setup.png') });
+    await engine(page);
+    await brain(page);
+    console.log('      loading', JSON.stringify(await page.evaluate(() => ({ s: globalThis.nova.speechInfo, b: globalThis.nova.brain.loadMs, model: globalThis.nova.brain.model }))));
+    const time = await ask(page, 'what time is it');
+    const chat = await ask(page, 'why do cats purr?');
+    const task = await ask(page, 'what tasks do I have today');
+    await page.screenshot({ path: join(shots, 'safari-home.png') });
+    check('Safari engine: commands and chat', /\d:\d\d/.test(time.said) && chat.ms <= 3000 && /connect/i.test(task.said), `${chat.ms} ms ${chat.said}`);
+    await page.click('#btn-settings');
+    await page.getByRole('button', { name: 'Run speed test' }).click();
+    await page.getByText('Estimated reply in conversation').waitFor({ timeout: 60_000 });
+    console.log((await page.locator('#settings table').innerText()).replace(/^/gm, '      '));
+    check('Safari engine: speech recognition runs', !/hearing is not loaded/.test(await page.locator('#settings table').innerText()));
+    check('Safari engine: no blocked scripts or page errors', problems.length === 0, problems.join(' | ').slice(0, 800));
+    await ctx.close();
+  },
+
+  async resting() {
+    const s = await open(profile);
+    await s.page.goto(`${URL0}?test`);
+    await engine(s.page);
+    await s.page.evaluate(() => { globalThis.mics = []; const n = globalThis.nova; n.settings.set({ micOffWhileTalking: true }); n.mouth.ev.onSentence = ((f) => (t) => { globalThis.mics.push(n.ears.mic); f(t); })(n.mouth.ev.onSentence); });
+    await s.page.click('#btn-mic');
+    await s.page.waitForFunction(() => globalThis.nova.ears.mic === 'live');
+    await ask(s.page, 'what time is it');
+    await s.page.waitForFunction(() => globalThis.nova.ears.mic === 'live', null, { timeout: 5000 });
+    const during = await s.page.evaluate(() => globalThis.mics.join());
+    await s.page.click('#btn-mic');
+    check('Microphone can rest during replies, and mute really closes it', during === 'off' && (await s.page.evaluate(() => globalThis.nova.ears.mic)) === 'off', `during the reply: ${during}`);
+    await s.ctx.close();
   },
 
   async portrait() {
@@ -234,7 +278,7 @@ async function prepare() {
 
 try {
   if (only && !only.split(',').includes('setup')) await prepare();
-  for (const [name, run] of Object.entries(parts)) if (!only || only.split(',').includes(name)) await run().catch((e) => check(`${name} finished`, false, e.message.split('\n').slice(0, 6).join(' ')));
+  for (const [name, run] of Object.entries(parts)) if (only ? only.split(',').includes(name) : name !== 'safari') await run().catch((e) => check(`${name} finished`, false, e.message.split('\n').slice(0, 6).join(' ')));
   const allowed = ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'api.todoist.com', 'gmail.googleapis.com'];
   check('Only the listed services were contacted', [...state.hosts].every((x) => allowed.includes(x)), [...state.hosts].join(', '));
 } finally {

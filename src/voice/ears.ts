@@ -68,14 +68,19 @@ export class Ears {
       return false;
     }
     this.set('starting');
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    this.ctx = ctx;
+    // The microphone was closed again while the phone was still opening it.
+    const drop = (s: MediaStream) => { s.getTracks().forEach((t) => t.stop()); return false; };
     try {
-      const ctx = new AudioContext({ latencyHint: 'interactive' });
-      this.ctx = ctx;
       const resumed = ctx.resume();
-      this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      if (this.ctx !== ctx) return drop(stream);
+      this.stream = stream;
       await resumed;
       await ctx.audioWorklet.addModule(new URL('mic-worklet.js', this.base).toString());
-      const source = ctx.createMediaStreamSource(this.stream);
+      if (this.ctx !== ctx) return drop(stream);
+      const source = ctx.createMediaStreamSource(stream);
       this.node = new AudioWorkletNode(ctx, 'mic-tap', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit' });
       source.connect(this.node);
       // Safari only runs nodes that lead to the speaker. This one outputs silence.
@@ -83,7 +88,7 @@ export class Ears {
       this.rewire();
       this.connectSink();
       this.node.port.postMessage({ on: true });
-      const track = this.stream.getAudioTracks()[0];
+      const track = stream.getAudioTracks()[0];
       track?.addEventListener('ended', () => this.interrupted('The microphone was turned off by the phone'));
       track?.addEventListener('mute', () => this.interrupted('Another app is using the microphone'));
       track?.addEventListener('unmute', () => { if (this.mic === 'interrupted' && ctx.state === 'running') this.set('live'); });
@@ -95,9 +100,13 @@ export class Ears {
       this.set('live');
       return true;
     } catch (e) {
+      if (this.ctx !== ctx) return false;
       const name = e instanceof DOMException ? e.name : '';
+      // iOS 26 can lose the microphone until the app is closed, and reports it as if access were denied.
+      const stuck = e instanceof DOMException && /AVAudioSession/i.test(e.message);
       this.closeMic();
-      if (name === 'NotAllowedError' || name === 'SecurityError') this.set('blocked', 'Microphone access is off for this app');
+      if (stuck) this.set('unavailable', 'The phone lost its microphone. Close Nova completely and open her again');
+      else if (name === 'NotAllowedError' || name === 'SecurityError') this.set('blocked', 'Microphone access is off for this app');
       else this.set('unavailable', name === 'NotFoundError' ? 'No microphone was found' : 'The microphone could not start');
       return false;
     }
