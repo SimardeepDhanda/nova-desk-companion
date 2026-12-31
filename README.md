@@ -45,7 +45,7 @@ In Todoist, open Settings > Integrations > Developer and copy the API token. In 
 
 Nova can read tasks and add new ones. She has no code to complete, edit or delete a task. She only says a task was added after Todoist confirms it. If the connection drops halfway she tells you to check, and does not try again, so you never get duplicates.
 
-"Remember on this phone" keeps the token in the app's storage. That is convenient, but weaker than a password manager: anyone who can unlock the phone could use it.
+"Remember on this phone" is off at first, so Nova forgets the token when the app closes. Turning it on keeps the token in the app's storage, which is weaker than a password manager: anyone who can unlock the phone could use it.
 
 ## Connect Gmail
 

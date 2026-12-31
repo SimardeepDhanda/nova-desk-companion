@@ -305,6 +305,22 @@ const parts = {
     await s.page.screenshot({ path: join(shots, 'portrait.png') });
     await s.ctx.close();
   },
+
+  // Last, because it wipes the profile.
+  async erase() {
+    const s = await open(profile);
+    await s.page.goto(`${URL0}?test`);
+    await engine(s.page);
+    await s.page.evaluate(() => globalThis.nova.todoistToken.set('fake-token', true));
+    await s.page.click('#btn-settings');
+    await s.page.getByRole('button', { name: 'Erase everything' }).click();
+    const kept = await s.page.evaluate(() => localStorage.length);
+    await s.page.getByRole('button', { name: 'Tap again to erase' }).click();
+    await s.page.locator('#setup').getByRole('button', { name: /^Download/ }).waitFor({ timeout: 10_000 });
+    const left = await s.page.evaluate(() => JSON.stringify({ ...localStorage }));
+    check('Erase needs two taps, then removes everything', kept > 0 && !left.includes('fake-token') && !left.includes('Toronto'));
+    await s.ctx.close();
+  },
 };
 
 /** Lets each part run on its own, without going through setup by hand. */

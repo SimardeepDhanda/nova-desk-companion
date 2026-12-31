@@ -102,9 +102,9 @@ export class Panels {
     const app = this.app;
     const note = h('small', { role: 'status' }, app.todoistToken.get() ? 'Connected.' : 'Not connected.');
     const input = h('input', { type: 'password', placeholder: 'Paste your Todoist API token', 'aria-label': 'Todoist API token', autocomplete: 'off', spellcheck: false });
-    const keep = h('input', { type: 'checkbox', checked: true });
+    const keep = h('input', { type: 'checkbox' });
     return h('div', { class: 'stack' }, input,
-      h('label', { class: 'row' }, h('span', {}, 'Remember on this phone', h('small', {}, 'Saved in this app\'s storage, which is not as strong as a password manager. Anyone who can unlock this phone could use it. Off means you paste it again after each restart.')), keep),
+      h('label', { class: 'row' }, h('span', {}, 'Remember on this phone', h('small', {}, 'Saved in this app\'s storage, which is not as strong as a password manager. Anyone who can unlock this phone could use it. Leave this off to paste it again after each restart.')), keep),
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'primary', onClick: async () => {
           const t = input.value.trim();
@@ -250,7 +250,14 @@ export class Panels {
 
       h('h2', {}, 'Privacy'),
       h('p', {}, 'Your voice, questions, tasks and email are never sent to an AI service. Listening and thinking happen on this phone. The internet is used only for: Open-Meteo (your city\'s position), Todoist (your tasks), Google (your email searches), and this app\'s own site (updates).'),
-      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'plain danger', onClick: async () => {
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'plain danger', onClick: async (e: Event) => {
+        const b = e.currentTarget as HTMLButtonElement;
+        if (b.dataset.sure !== 'yes') {
+          b.dataset.sure = 'yes';
+          b.textContent = 'Tap again to erase settings, logins and downloads';
+          setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Erase everything on this phone'; }, 5000);
+          return;
+        }
         app.ears.closeMic();
         app.ears.stopEngine();
         await app.brain.unload();
