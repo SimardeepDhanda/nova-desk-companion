@@ -96,6 +96,13 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
     return route.abort('blockedbyclient');
   });
   const page = ctx.pages()[0] ?? (await ctx.newPage());
+  // Older Playwright versions poll with eval, which Nova's security policy rightly blocks.
+  if (safari) page.waitForFunction = async (fn, arg, { timeout = 30_000 } = {}) => {
+    for (const end = Date.now() + timeout; ; await new Promise((r) => setTimeout(r, 100))) {
+      if (await page.evaluate(fn, arg)) return;
+      if (Date.now() > end) throw new Error('Waited too long');
+    }
+  };
   const problems = [];
   page.on('console', (m) => { if (m.type() === 'error') problems.push(m.text()); });
   page.on('pageerror', (e) => problems.push(`page: ${e.message}`));
@@ -429,7 +436,8 @@ async function install(page) {
     const { models, settings } = globalThis.nova;
     for (const g of ['speech', (await models.group('lfm')) ? 'lfm' : 'smol']) await models.install(g, () => {});
     settings.set({ setupDone: true, cityLabel: 'Toronto', latitude: 43.7, longitude: -79.42, timeZone: 'America/Toronto' });
-  });
+    return { speech: await models.installed('speech'), files: (await (await caches.open('nova-models-v1')).keys()).length };
+  }).then((r) => console.log('      installed', JSON.stringify(r)));
 }
 async function prepare() {
   const { ctx, page } = await open(profile);
