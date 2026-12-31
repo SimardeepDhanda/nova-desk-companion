@@ -106,6 +106,6 @@ npm run build && npm run e2e   # drives the built app in Chrome with a fake micr
 npm run lint
 ```
 
-Tests use made-up accounts. `.env.example` has the one optional setting. `src/core` holds commands and services, `src/voice` hearing and speech, `src/brain` the model, `src/ui` the screen.
+Tests use made-up accounts. `.env.example` lists the optional starting values: name, wake phrase, model, city and Google client ID. `src/core` holds commands and services, `src/voice` hearing and speech, `src/brain` the model, `src/ui` the screen.
 
 Status and test results: [docs/STATUS.md](docs/STATUS.md). The speech engine's build steps: [tools/speech-wasm](tools/speech-wasm/README.md).
