@@ -27,6 +27,11 @@ interface Saved { text: string; state: Uint8Array }
 
 export interface BrainStats { firstTokenMs: number; readTokens: number; tokensPerSecond: number; tokens: number }
 
+/** The library's own file storage is never used, and looking for it would fail on some older phones. */
+const NO_STORE = {
+  isSupported: () => true, read: async () => null, write: async () => {}, getSize: async () => -1, list: async () => [], delete: async () => {},
+};
+
 /** Runs a small language model on this device with llama.cpp compiled to WebAssembly. */
 export class LocalBrain implements Brain {
   private llm: Wllama | null = null;
@@ -62,14 +67,14 @@ export class LocalBrain implements Brain {
     this.guard.begin(`brain:${id}:${gpu ? 'gpu' : 'cpu'}`);
     const t = performance.now();
     try {
-      const [{ Wllama, LoggerWithoutDebug }, { default: main }, { default: compat }, blob] = await Promise.all([
+      const [{ CacheManager, Wllama, LoggerWithoutDebug }, { default: main }, { default: compat }, blob] = await Promise.all([
         import('@wllama/wllama'),
         import('@wllama/wllama/esm/wasm/wllama.wasm?url'),
         import('@wllama/wllama-compat/wasm/wllama.wasm?url'),
         this.store.blob(id, MODEL_FILE[id]),
       ]);
       const abs = (u: string) => new URL(u, location.href).toString();
-      const llm = new Wllama({ default: abs(main) }, { suppressNativeLog: true, logger: LoggerWithoutDebug });
+      const llm = new Wllama({ default: abs(main) }, { suppressNativeLog: true, logger: LoggerWithoutDebug, cacheManager: new CacheManager([NO_STORE]) });
       // Safari needs this build. Without this line the library would fetch it from a public CDN.
       llm.setCompat({ wasm: abs(compat) });
       this.llm = llm;

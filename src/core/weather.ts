@@ -141,7 +141,8 @@ export function weatherReply(d: WeatherData, intent: Extract<Intent, { type: 'ge
   const todayIdx = Math.max(0, d.days.findIndex((x) => x.date === today));
   const day = d.days[intent.when === 'tomorrow' ? todayIdx + 1 : todayIdx];
   const mins = Math.round((now - d.fetchedAt) / 60_000);
-  const age = mins < 60 ? `${mins} minutes` : mins < 1440 ? `${Math.round(mins / 60)} hours` : `${Math.round(mins / 1440)} days`;
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? '' : 's'}`;
+  const age = mins < 60 ? count(mins, 'minute') : mins < 1440 ? count(Math.round(mins / 60), 'hour') : count(Math.round(mins / 1440), 'day');
   const known = fresh || (day !== undefined && d.days.some((x) => x.date === today));
   if (!day || !known) return { say: "I can't get a new forecast right now, and my last one is too old to trust.", mood: 'error' };
   let say: string;
