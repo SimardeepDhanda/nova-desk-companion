@@ -15,7 +15,7 @@ Target: a reply starts within 3 seconds of the end of your sentence.
 | "Hey Nova, how do airplanes fly?" (a real chat answer) | 1.1 to 1.4 s |
 | Typed built-in commands | under 0.01 s |
 | Safari's engine, estimate for a spoken command | 1.0 s |
-| Safari's engine, estimate for a spoken chat question | 1.8 to 2.4 s over three runs |
+| Safari's engine, estimate for a spoken chat question | 1.5 to 2.4 s over five runs |
 
 Chat used to be estimated at 2.5 to 3.6 seconds in Safari's engine. Nova now starts thinking at your first short pause, and starts talking at the first natural break in her sentence.
 
@@ -25,7 +25,7 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 
 | What | How | Result |
 |---|---|---|
-| Commands, tasks, email answers, timers, settings, safety rules | 150 automated tests | All pass |
+| Commands, tasks, email answers, timers, settings, safety rules | 151 automated tests | All pass |
 | Wake phrase | 48 synthetic voice clips played through a browser microphone | 47 of 48 heard, and 48 of 48 with added background noise |
 | Similar phrases, such as "Hey Noah" | 10 clips, with and without noise | No false wakes |
 | Understanding requests | 48 synthetic clips | 47 of 48 right |
@@ -35,10 +35,10 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 | Timers | App closed while one timer ended and another ran | The first is announced on return, the second is still right |
 | Weather with no internet | A two hour old forecast | Says it is two hours old, then updates when the internet is back |
 | Waiting on the desk | Microphone on, nobody talking | No network traffic, about 8% of one processor core |
-| Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 49 in Safari's engine on a test server with no graphics card |
-| iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. Estimates: 1.0 s for a command, 2.1 s for chat. Starting up takes about 25 s |
+| Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 56 in the newest Safari engine on a test server with no graphics card |
+| iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. Estimates over two runs: 0.8 to 1.0 s for a command, 1.5 to 2.1 s for chat. Starting up takes about 25 s |
 | New look | All 15 poses from the approved artwork, driven by real events | Tasks, weather and a focus session show the right poses in order |
-| Final check | The same tests on GitHub's servers | 150 of 150 automated tests, 39 of 39 in Chrome, 4 of 4 in Safari's engine |
+| Final check | The same tests on GitHub's servers | 151 of 151 automated tests, 40 of 40 in Chrome, 4 of 4 in each of the two Safari engines |
 | Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored, an expired pass never reported as "no reply" |
 | Privacy | All network traffic recorded, built files searched | Only the weather, Todoist and Google services were contacted. No secrets and no way to change email |
