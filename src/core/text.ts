@@ -72,7 +72,7 @@ export function clean(input: string): string {
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Ways the small speech models write down "Hey Nova". */
-const NOVA_HEARD = ['nova', 'novah', 'noba', 'novel', 'no va', 'nover', 'innova', 'inova', 'anova', 'hanova', 'knova', 'noah'];
+const NOVA_HEARD = ['nova', 'novah', 'noba', 'novel', 'no va', 'nover', 'innova', 'inova', 'anova', 'hanova', 'knova', 'noah', 'nola', 'nava', 'novo', 'know va'];
 
 /**
  * Removes the wake phrase and anything before it. `loose` accepts the usual mishearings,
@@ -91,7 +91,7 @@ export function stripWake(text: string, wakePhrase: string, loose = false): { re
   const nameRe = names.map(escapeRe).join('|');
   const greeting = `(?:hey|hay|hi|he|hello|ok|okay|a|ay|yo|and|in|oh)`;
   const full = new RegExp(`^(?:.{0,24}?\\b)?${greeting}\\s*(?:${nameRe})\\b\\s*`, 'i');
-  const alone = new RegExp(`^(?:${names.filter((n) => n !== 'novel' && n !== 'noah' && n !== 'no va').map(escapeRe).join('|')})\\b\\s*`, 'i');
+  const alone = new RegExp(`^(?:${names.filter((n) => !['novel', 'noah', 'no va', 'nola', 'nava', 'novo', 'know va'].includes(n)).map(escapeRe).join('|')})\\b\\s*`, 'i');
   for (const re of [full, alone]) {
     const m = re.exec(text);
     if (m) return { rest: text.slice(m[0].length).trim(), heard: true };
@@ -108,21 +108,22 @@ export function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
 }
 
-/** Splits streamed text into finished sentences and the unfinished tail. */
 /**
  * Splits off the opening of an unfinished sentence at a place where people pause anyway, so the voice
  * can start before the sentence is complete. The opening has to make sense if nothing follows it.
  */
 export function takeOpening(buffer: string): string | null {
-  const re = /([,;:])\s+(?=\S)|\s+(?=(because|but|so|which|while|since|although|and|when|where)\s)/gi;
+  // The number is how many different words have to come first for the pause to sound natural.
+  const re = /([,;:])\s+(?=\S)|\s+(?=(because|but|so|which|while|since|although|when|where|and|by|with|from|that|if|until|through|into|to|for)\s)/gi;
   for (const m of buffer.matchAll(re)) {
     const head = buffer.slice(0, m.index + (m[1] ? 1 : 0));
     const words = new Set(head.toLowerCase().trim().split(/\s+/)).size;
-    if (words >= (m[2]?.toLowerCase() === 'and' ? 5 : 3) && !/[.!?]/.test(head)) return head;
+    if (words >= (/^(?:and|by|with|from|that|if|until|through|into|to|for)$/i.test(m[2] ?? '') ? 5 : 3) && !/[.!?]/.test(head)) return head;
   }
   return null;
 }
 
+/** Splits streamed text into finished sentences and the unfinished tail. */
 export function takeSentences(buffer: string): { done: string[]; rest: string } {
   const done: string[] = [];
   let rest = buffer;

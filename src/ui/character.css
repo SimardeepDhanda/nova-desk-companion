@@ -1,7 +1,12 @@
-.nova { width: 100%; height: 100%; overflow: visible; --lx: 0px; --ly: 0px; --level: 0; }
+.nova { width: 100%; height: 100%; overflow: visible; --lx: 0px; --ly: 0px; --level: 0; --glow: #ffd58a; }
 .nova * { transform-box: view-box; }
 .nova .shadow { fill: #05060f; opacity: .5; transform-origin: 200px 351px; animation: shadow 3.6s ease-in-out infinite; }
 .nova .aura { transform-origin: 200px 205px; opacity: .8; transition: opacity .4s; }
+.nova .glow { stop-color: var(--glow); }
+.nova .rings { fill: none; stroke: #9aa6ff; stroke-width: 3; opacity: 0; transition: opacity .25s; } .nova .rings circle { transform-origin: 200px 205px; }
+.nova[data-mood=listening] { --glow: #9aa6ff; } .nova[data-mood=listening] .rings { opacity: 1; }
+.nova[data-mood=listening] .rings circle { opacity: calc(.28 + var(--level) * .6); transform: scale(calc(1 + var(--level) * .05)); transition: transform .12s, opacity .12s; } .nova[data-mood=listening] .rings circle + circle { opacity: calc(.08 + var(--level) * .5); }
+.nova[data-mood=thinking] { --glow: #c3a6ff; } .nova[data-mood=error], .nova[data-mood=muted] { --glow: #ff9d9d; }
 .nova .whole { transform-origin: 200px 346px; animation: bob 3.6s ease-in-out infinite; }
 .nova .body { transform-origin: 200px 300px; transition: transform .28s cubic-bezier(.3, 1.6, .5, 1); }
 .nova .limb { fill: none; stroke: #e98a5c; stroke-width: 11; stroke-linecap: round; }
@@ -31,7 +36,7 @@
 .nova .zzz { fill: #aeb6ff; font: 700 26px ui-rounded, system-ui, sans-serif; } .nova .dots { fill: #aeb6ff; }
 .nova .muted-mark circle { fill: #3a2333; stroke: #ff8f8f; stroke-width: 3; } .nova .muted-mark path { fill: none; stroke: #ffb0b0; stroke-width: 3.5; stroke-linecap: round; }
 
-.nova.blink .lid { transform: scaleY(.08); }
+.nova.blink .lid { transform: scaleY(.08); } .nova.blink .shine { opacity: 0; }
 .nova.pose-wave .arm-r { transform: rotate(-88deg) scale(1.45); animation: wave .45s ease-in-out 3 .25s; }
 .nova.pose-stretch .arm-l { transform: rotate(98deg) scale(1.5); } .nova.pose-stretch .arm-r { transform: rotate(-98deg) scale(1.5); } .nova.pose-stretch .body { transform: scale(.97, 1.05); }
 .nova.pose-tilt .body { transform: rotate(-7deg); }

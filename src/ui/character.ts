@@ -66,10 +66,11 @@ export const CHARACTER_SVG = `
   <defs>
     <radialGradient id="n-body" cx="42%" cy="30%" r="80%"><stop offset="0" stop-color="#fff0c2"/><stop offset=".45" stop-color="#ffd27a"/><stop offset="1" stop-color="#f59a68"/></radialGradient>
     <linearGradient id="n-scarf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7f8cf0"/><stop offset="1" stop-color="#5a62c9"/></linearGradient>
-    <radialGradient id="n-aura"><stop offset="0" stop-color="#ffd58a" stop-opacity=".34"/><stop offset="1" stop-color="#ffd58a" stop-opacity="0"/></radialGradient>
+    <radialGradient id="n-aura"><stop class="glow" offset="0" stop-opacity=".36"/><stop class="glow" offset="1" stop-opacity="0"/></radialGradient>
   </defs>
   <ellipse class="shadow" cx="200" cy="351" rx="78" ry="9"/>
   <circle class="aura" cx="200" cy="205" r="158" fill="url(#n-aura)"/>
+  <g class="rings"><circle cx="200" cy="205" r="150"/><circle cx="200" cy="205" r="168"/></g>
   <g class="whole">
     ${boot('l')}${boot('r')}
     <g class="body">
@@ -84,8 +85,8 @@ export const CHARACTER_SVG = `
         <path class="brow brow-l" d="M155 168Q167 161 179 166"/><path class="brow brow-r" d="M221 166Q233 161 245 168"/>
         <path class="mouth" d="${MOUTHS.smile}"/>
       </g>
+      ${arm('l')}${arm('r')}
     </g>
-    ${arm('l')}${arm('r')}
   </g>
   <g class="orbit"><path class="spark" d="M200 40Q202 50 212 52Q202 54 200 64Q198 54 188 52Q198 50 200 40Z"/></g>
   <g class="zzz"><text x="272" y="124">z</text><text x="290" y="98">z</text><text x="312" y="68">z</text></g>

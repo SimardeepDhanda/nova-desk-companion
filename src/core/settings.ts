@@ -30,9 +30,15 @@ export interface Settings {
   setupDone: boolean;
 }
 
+/** Starting values from an optional .env.local file. Everything can be changed later in Settings. */
+const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
+const coordinate = (v: string | undefined, limit: number): number | null => (v?.trim() && Math.abs(Number(v)) <= limit ? Number(v) : null);
+const city = { lat: coordinate(env.VITE_CITY_LATITUDE, 90), lon: coordinate(env.VITE_CITY_LONGITUDE, 180) };
+const hasCity = city.lat !== null && city.lon !== null;
+
 export const DEFAULTS: Settings = {
-  name: 'Nova',
-  wakePhrase: 'Hey Nova',
+  name: env.VITE_NAME || 'Nova',
+  wakePhrase: env.VITE_WAKE_PHRASE || `Hey ${env.VITE_NAME || 'Nova'}`,
   wakeEnabled: true,
   wakeSensitivity: 'normal',
   vocabulary: '',
@@ -40,10 +46,10 @@ export const DEFAULTS: Settings = {
   voiceRate: 1.05,
   speak: true,
   personality: 'cheerful',
-  cityLabel: '',
-  latitude: null,
-  longitude: null,
-  timeZone: '',
+  cityLabel: hasCity ? env.VITE_CITY || 'Home' : '',
+  latitude: hasCity ? city.lat : null,
+  longitude: hasCity ? city.lon : null,
+  timeZone: (hasCity && env.VITE_TIME_ZONE) || '',
   units: 'celsius',
   sleepAfterMinutes: 5,
   quietStart: '23:00',
@@ -52,10 +58,10 @@ export const DEFAULTS: Settings = {
   confirmVoiceTasks: true,
   keepListening: false,
   micOffWhileTalking: false,
-  brain: 'auto',
+  brain: (['auto', 'lfm', 'smol', 'off'] as const).find((b) => b === env.VITE_MODEL) ?? 'auto',
   accelerator: 'cpu',
   demo: false,
-  googleClientId: (import.meta.env?.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? '',
+  googleClientId: env.VITE_GOOGLE_CLIENT_ID ?? '',
   reduceMotion: false,
   setupDone: false,
 };
@@ -78,7 +84,7 @@ export class SettingsStore {
       for (const [k, d] of Object.entries(DEFAULTS)) {
         const v = raw[k];
         if (v === undefined) continue;
-        if (typeof v === typeof d || (d === null && (typeof v === 'number' || v === null))) out[k] = v;
+        if (typeof v === typeof d || ((k === 'latitude' || k === 'longitude') && (typeof v === 'number' || v === null))) out[k] = v;
       }
       return out as Partial<Settings>;
     } catch {
@@ -108,13 +114,14 @@ export class SettingsStore {
   }
 }
 
-export function inQuietHours(s: Pick<Settings, 'quietEnabled' | 'quietStart' | 'quietEnd'>, now: Date): boolean {
+export function inQuietHours(s: Pick<Settings, 'quietEnabled' | 'quietStart' | 'quietEnd'> & { timeZone?: string }, now: Date): boolean {
   if (!s.quietEnabled) return false;
   const mins = (t: string) => {
     const [h, m] = t.split(':').map(Number);
     return (h ?? 0) * 60 + (m ?? 0);
   };
-  const n = now.getHours() * 60 + now.getMinutes();
+  // The same clock that is on the screen, which can be set to another city.
+  const n = mins(now.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, ...(s.timeZone ? { timeZone: s.timeZone } : {}) }));
   const a = mins(s.quietStart);
   const b = mins(s.quietEnd);
   return a === b ? false : a < b ? n >= a && n < b : n >= a || n < b;

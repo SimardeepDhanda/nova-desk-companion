@@ -10,7 +10,8 @@ const WINDOW = 512; // 32 ms, the size the voice detector works in
 const MS = (WINDOW / RATE) * 1000;
 
 /** How long a pause must be before Nova looks at what was said, and before she stops waiting. */
-export const PEEK_MS = 260;
+export const MAX_SECOND_CHANCE_S = 9;
+const PEEK_MS = 260;
 export const END_MS = 720;
 export const END_FREE_TEXT_MS = 1000;
 const NO_SPEECH_MS = 6000;
@@ -221,6 +222,8 @@ export class SpeechEngine {
    */
   private secondChance(w: Float32Array): boolean {
     this.push(w);
+    // Long talk, such as a video playing nearby, is never a request. Only its length is kept.
+    if (this.uttLen > MAX_SECOND_CHANCE_S * RATE) this.utterance = [];
     this.vad.acceptWaveform(w);
     while (!this.vad.isEmpty()) this.vad.pop();
     if (this.vad.isDetected()) {
@@ -236,7 +239,7 @@ export class SpeechEngine {
     if (this.silentMs < PEEK_MS) return false;
     const seconds = this.uttLen / RATE;
     this.speaking = false;
-    if (seconds > 0.7 && seconds < 9) {
+    if (seconds > 0.7 && seconds < MAX_SECOND_CHANCE_S) {
       const { text, ms } = this.transcribe(this.join());
       if (startsWithWake(clean(text), this.cfg.wakePhrase)) {
         this.kws.reset(this.kwsStream);
@@ -262,7 +265,7 @@ export class SpeechEngine {
       if (!this.newSpeech) {
         this.newSpeech = true;
         this.emit({ type: 'speech' });
-      }
+      } else if (this.last) this.emit({ type: 'speech' }); // They had only paused.
       this.speaking = true;
       this.silentMs = 0;
       this.last = null;

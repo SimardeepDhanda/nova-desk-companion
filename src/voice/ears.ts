@@ -89,9 +89,10 @@ export class Ears {
       this.connectSink();
       this.node.port.postMessage({ on: true });
       const track = stream.getAudioTracks()[0];
-      track?.addEventListener('ended', () => this.interrupted('The microphone was turned off by the phone'));
-      track?.addEventListener('mute', () => this.interrupted('Another app is using the microphone'));
-      track?.addEventListener('unmute', () => { if (this.mic === 'interrupted' && ctx.state === 'running') this.set('live'); });
+      const mine = (f: () => void) => () => { if (this.ctx === ctx) f(); };
+      track?.addEventListener('ended', mine(() => this.interrupted('The microphone was turned off by the phone')));
+      track?.addEventListener('mute', mine(() => this.interrupted('Another app is using the microphone')));
+      track?.addEventListener('unmute', mine(() => { if (this.mic === 'interrupted' && !document.hidden) void this.resume(); }));
       ctx.addEventListener('statechange', () => {
         if (this.ctx !== ctx) return;
         if (ctx.state === 'running' && this.mic === 'interrupted' && track?.readyState === 'live' && !track.muted) this.set('live');

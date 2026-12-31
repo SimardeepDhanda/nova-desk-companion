@@ -17,11 +17,15 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; c
 #sky { position: fixed; inset: 0; background:
   radial-gradient(1.5px 1.5px at 12% 22%, #ffffffb0, transparent), radial-gradient(1px 1px at 22% 64%, #ffffff80, transparent), radial-gradient(1.5px 1.5px at 31% 12%, #ffffff90, transparent),
   radial-gradient(1px 1px at 68% 18%, #ffffffa0, transparent), radial-gradient(1.5px 1.5px at 78% 46%, #ffffff80, transparent), radial-gradient(1px 1px at 88% 24%, #ffffffb0, transparent), radial-gradient(1px 1px at 92% 70%, #ffffff70, transparent),
-  radial-gradient(60% 26% at 50% 100%, #2c3066 0, transparent 100%), linear-gradient(#0f1126, #1a1d40); }
+  linear-gradient(#0f1126, #1a1d40); }
+/* The small moon that Nova stands on. */
+#sky::after { content: ''; position: absolute; left: -12%; right: -12%; bottom: 0; height: calc(var(--sb) + 104px); border-radius: 50% 50% 0 0 / 82% 82% 0 0; box-shadow: inset 0 3px 0 #6b74c94d; background:
+  radial-gradient(34px 9px at 27% 46%, #20234c 60%, transparent 64%), radial-gradient(20px 6px at 34% 72%, #20234c 60%, transparent 64%), radial-gradient(26px 7px at 69% 40%, #20234c 60%, transparent 64%), radial-gradient(44px 11px at 78% 74%, #20234c 60%, transparent 64%), linear-gradient(#333871, #20234c); }
 #app { position: fixed; inset: 0; }
 #character { position: absolute; left: 50%; top: calc(var(--st) - 6px); height: calc(100% - var(--st) - var(--sb) - 58px); aspect-ratio: 320 / 350; transform: translateX(-50%); padding: 0; border: 0; background: none; border-radius: 40px; transition: transform .35s ease; }
 #character:focus-visible { outline-offset: -6px; }
 .with-card #character { transform: translateX(-92%); }
+.composing.with-card #character { height: calc(100% - var(--st) - var(--sb) - 112px); }
 #corner-left { position: absolute; left: var(--sl); top: var(--st); display: grid; gap: 1px; }
 #clock { font-size: clamp(34px, 11vh, 50px); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
 #date { color: var(--soft); font-size: 15px; }
@@ -43,7 +47,8 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; c
 .composing #captions { bottom: calc(var(--sb) + 60px); } .composing #status { display: none; }
 #card { position: absolute; right: var(--sr); top: var(--st); width: min(40vw, 380px); max-height: calc(100% - var(--st) - var(--sb) - 66px); overflow: auto; padding: 14px 16px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--panel); animation: card-in .25s ease-out; }
 #card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #card h2 { margin: 0; font-size: 19px; } #card header button { width: 44px; height: 44px; margin: -8px -10px -8px 0; border: 0; background: none; display: grid; place-items: center; }
-#card ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 9px; } #card li { overflow-wrap: anywhere; } #card li b { display: block; font-weight: 600; } #card li span, #card .source { color: var(--soft); font-size: 14px; } #card a { color: var(--periwinkle); font-size: 14px; }
+#card ul { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 9px; } #card li { overflow-wrap: anywhere; } #card li b { display: block; font-weight: 600; } #card li span, #card .source { color: var(--soft); font-size: 14px; } #card li b i { float: right; font-style: normal; font-variant-numeric: tabular-nums; } #card li.day { display: grid; grid-template-columns: 34px 1fr; column-gap: 8px; } #card li.day .icon { grid-row: span 2; align-self: center; width: 28px; height: 28px; color: var(--gold); }
+#card a { color: var(--periwinkle); font-size: 14px; }
 #card .source { margin: 0; } #card .source.demo { color: var(--gold); font-weight: 700; }
 @keyframes card-in { from { transform: translateX(20px); opacity: 0; } }
 .with-card #captions { left: var(--sl); right: calc(var(--sr) + min(40vw, 380px) + 14px); width: auto; transform: none; }
@@ -71,7 +76,10 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; } td { padding:
 .hello { display: grid; grid-template-columns: minmax(200px, 300px) 1fr; gap: 28px; align-items: center; min-height: 100%; } .hello .stage { height: min(300px, 74vh); }
 .auth { display: grid; place-items: center; padding: 24px; } .auth main { max-width: 460px; } .auth p { line-height: 1.5; color: var(--soft); font-size: 18px; }
 
+body.composing.with-card #sky::after { height: calc(var(--sb) + 158px); }
+
 @media (orientation: portrait) {
+  #sky::after { height: auto; top: calc(16% + min(86vw, 52vh) * 1.034 - 26px); bottom: 0; border-radius: 50% 50% 0 0 / 70px 70px 0 0; } body.with-card #sky::after { opacity: 0; } body.composing.with-card #sky::after { height: auto; }
   #character { top: 16%; height: auto; width: min(86vw, 52vh); } .with-card #character { transform: translateX(-50%) scale(.6); transform-origin: 50% 0; top: 11%; }
   #card { left: var(--sl); right: var(--sr); width: auto; top: auto; bottom: calc(var(--sb) + 170px); max-height: 38%; } .with-card #corner-right { visibility: visible; }
   .hello { grid-template-columns: 1fr; align-content: center; }

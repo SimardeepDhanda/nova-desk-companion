@@ -53,7 +53,7 @@ export interface Card {
   source: string;
   /** Set for sample data, so it can never be mistaken for the real account. */
   demo?: boolean;
-  rows: { main: string; sub?: string; href?: string }[];
+  rows: { main: string; sub?: string; href?: string; end?: string; icon?: 'sun' | 'cloud' | 'rain' | 'snow' | 'storm' | 'fog' }[];
 }
 
 export interface Reply {

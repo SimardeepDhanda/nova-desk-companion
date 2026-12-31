@@ -1,3 +1,4 @@
+import { takeOpening } from '../src/core/text';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Assistant, CHAT_GIVE_UP_MS, FILLER_MS, forSpeech, resolveAlias, timerDone, type Brain, type ChatTurn, type Services } from '../src/core/assistant';
 import { DemoMail } from '../src/core/demoMail';
@@ -197,6 +198,13 @@ describe('conversation', () => {
     expect(stage.said).toEqual(['Cats purr softly', 'because they feel safe.', 'It is sweet.']);
     vi.useRealTimers();
   });
+  it('only breaks a sentence where a pause sounds natural', () => {
+    expect(takeOpening('Airplanes fly by')).toBeNull();
+    expect(takeOpening('Airplanes stay up in the air by pushing')).toBe('Airplanes stay up in the air');
+    expect(takeOpening('Salt and pepper')).toBeNull();
+    expect(takeOpening('Oh, well')).toBeNull();
+    expect(takeOpening('It is 3.5 metres long and')).toBeNull();
+  });
   it('uses the answer it began while waiting, and only for the same words', async () => {
     const { a, stage, brain } = make({ brain: new FakeBrain(['They feel safe. ']) });
     a.guess('why do cats purr');
@@ -210,6 +218,13 @@ describe('conversation', () => {
     expect(brain.seen).toHaveLength(3);
     expect(brain.seen[2]!.at(-1)!.content).toBe('Why do cats sleep so much');
     expect(stage.said).toHaveLength(2);
+  });
+  it('starts afresh when the same question is asked again before the answer is finished', async () => {
+    const { a, stage } = make({ brain: new FakeBrain(['They', ' feel', ' safe', '. '], 20) });
+    const one = a.handle('why do cats purr', false);
+    const two = a.handle('why do cats purr', false);
+    await Promise.all([one, two]);
+    expect(stage.said).toEqual(['They feel safe.']);
   });
   it('never guesses at tasks, email or an answer to its own question', async () => {
     const { a, brain } = make({ tasks: { demo: true, list: async () => [], add: async () => { throw new Error('no'); } } });

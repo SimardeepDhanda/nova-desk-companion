@@ -97,6 +97,7 @@ export class Assistant {
   }
 
   forget(): void {
+    this.dropDraft();
     this.history = [];
     this.pending = null;
   }
@@ -112,7 +113,7 @@ export class Assistant {
     if (this.draft?.key !== i.text) this.startDraft(i.text);
   }
 
-  private dropDraft(): void {
+  dropDraft(): void {
     this.draft?.ctl.abort();
     this.draft = null;
   }
@@ -373,8 +374,9 @@ export class Assistant {
 
   private dayWord(day: string): string {
     const now = this.now();
-    if (day === isoDay(now)) return 'today';
-    if (day === isoDay(new Date(now.getTime() + 86_400_000))) return 'tomorrow';
+    const zone = this.sv.settings().timeZone || undefined;
+    if (day === isoDay(now, zone)) return 'today';
+    if (day === isoDay(new Date(now.getTime() + 86_400_000), zone)) return 'tomorrow';
     return new Date(`${day}T12:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   }
 
@@ -405,7 +407,7 @@ export class Assistant {
       this.sv.tasks()?.list('today', signal).catch(() => null) ?? null,
     ]);
     const parts = [`${h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'}! It's ${speakDate(now, s.timeZone || undefined)}.`];
-    if (w) parts.push(`It's ${w.temp} degrees, up to ${w.days[0]?.max ?? w.temp} today.`);
+    if (w) parts.push(`It's ${w.temp} degrees, up to ${(w.days.find((d) => d.date === isoDay(now, s.timeZone || undefined)) ?? w.days[0])?.max ?? w.temp} today.`);
     const demo = this.sv.tasks()?.demo ?? false;
     if (t) parts.push(`${demo ? 'The sample list has' : 'You have'} ${t.length || 'no'} task${t.length === 1 ? '' : 's'}${t[0] ? `, starting with ${t[0].content}` : ''}.`);
     return { say: parts.join(' '), mood: 'happy', ...(t?.length ? { card: this.taskCard('today', t, demo) } : {}) };
@@ -420,7 +422,7 @@ export class Assistant {
         : 'My thinking part isn\'t working right now. I can still do time, weather, timers, tasks and email.');
       return;
     }
-    const d = this.draft?.key === text ? this.draft : this.startDraft(text);
+    const d = this.draft?.key === text && !this.draft.ctl.signal.aborted ? this.draft : this.startDraft(text);
     const slow = d.ctl.signal;
     const stop = () => d.ctl.abort();
     ctl.signal.addEventListener('abort', stop, { once: true });

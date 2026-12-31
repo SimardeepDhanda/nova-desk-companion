@@ -204,6 +204,96 @@ const parts = {
     }
   },
 
+  /** The parts of leaving Nova on a desk that a computer can check: sleep, interruptions, timers, old weather and idling. */
+  async desk() {
+    let { ctx, page, problems } = await open(profile, { mic: 'hey-nova-time.wav' });
+    await page.goto(`${URL0}?test`);
+    await engine(page);
+    await brain(page);
+    const status = () => page.locator('#status').textContent();
+    const mood = () => page.evaluate(() => document.querySelector('#character svg').dataset.mood);
+
+    await page.evaluate(() => { const n = globalThis.nova; n.settings.set({ sleepAfterMinutes: 0.01 }); });
+    await page.waitForFunction(() => document.querySelector('#character svg').dataset.mood === 'sleeping');
+    await page.evaluate(() => { globalThis.moods = []; new MutationObserver(() => globalThis.moods.push(document.querySelector('#character svg').dataset.mood)).observe(document.querySelector('#character svg'), { attributes: true, attributeFilter: ['data-mood'] }); void globalThis.nova.openMic().then(() => globalThis.nova.updateEars()); });
+    await page.waitForFunction(() => document.querySelector('#character svg').dataset.mood === 'listening', null, { timeout: 15_000 }).then(() => page.screenshot({ path: join(shots, 'listening.png') })).catch(() => {});
+    const woke = await page.waitForFunction(() => globalThis.nova.latencies[0], null, { timeout: 15_000 }).then(() => true).catch(() => false);
+    const moods = await page.evaluate(() => globalThis.moods);
+    check('Asleep, Nova still answers to her name', woke && moods.includes('waking') && moods.includes('listening'), moods.join(' '));
+    await page.evaluate(() => globalThis.nova.settings.set({ sleepAfterMinutes: 5 }));
+    await page.waitForFunction(() => !globalThis.nova.mouth.speaking());
+
+    const track = (what) => page.evaluate((w) => globalThis.nova.ears.stream.getAudioTracks()[0].dispatchEvent(new Event(w)), what);
+    await track('mute');
+    const paused = await status();
+    await track('unmute');
+    await page.waitForFunction(() => globalThis.nova.ears.mic === 'live');
+    await page.evaluate(() => globalThis.nova.ears.ctx.suspend());
+    await page.waitForFunction(() => globalThis.nova.ears.mic === 'interrupted');
+    await page.click('#status');
+    await page.waitForFunction(() => globalThis.nova.ears.mic === 'live');
+    await page.evaluate(() => globalThis.nova.ears.stream.getAudioTracks()[0].stop());
+    await track('ended');
+    const ended = await status();
+    await page.click('#status');
+    await page.waitForFunction(() => globalThis.nova.ears.mic === 'live');
+    check('Listening comes back after the phone interrupts it', /tap to resume/i.test(paused) && /tap to resume/i.test(ended), `${paused} | ${ended}`);
+    await page.evaluate(() => globalThis.nova.setMuted(true));
+    check('Mute really closes the microphone', await page.evaluate(() => !globalThis.nova.ears.stream && globalThis.nova.ears.mic === 'off') && (await mood()) === 'muted', await status());
+    await page.evaluate(() => globalThis.nova.setMuted(false));
+
+    // Animation while the thinking model is busy.
+    const fps = page.evaluate(() => new Promise((ok) => { let n = 0; let worst = 0; let last = performance.now(); const t = last; const f = (now) => { n++; worst = Math.max(worst, now - last); last = now; if (now - t < 1500) requestAnimationFrame(f); else ok({ fps: Math.round(n / ((now - t) / 1000)), worst: Math.round(worst) }); }; requestAnimationFrame(f); }));
+    await ask(page, 'why do leaves change colour in the fall?');
+    const smooth = await fps;
+    check('Nova keeps moving while she thinks', smooth.fps >= 24, `${smooth.fps} frames a second, longest gap ${smooth.worst} ms`);
+
+    // Nobody talking: how much work goes on?
+    await page.click('#btn-type');
+    state.hosts.clear();
+    const cdp = await ctx.browser()?.newBrowserCDPSession() ?? null;
+    const cpu = async () => (cdp ? (await cdp.send('SystemInfo.getProcessInfo')).processInfo.filter((p) => p.type === 'renderer').reduce((a, p) => a + p.cpuTime, 0) : 0);
+    await page.waitForTimeout(3000);
+    const before = await cpu();
+    await page.waitForTimeout(8000);
+    const used = ((await cpu()) - before) / 8;
+    check('Idle: no network traffic and little work', state.hosts.size === 0 && used < 0.35, `${cdp ? `${(used * 100).toFixed(0)}% of one processor core with the microphone on` : 'processor use not measured'}; ${[...state.hosts].join(' ') || 'no requests'}`);
+
+    // The app is closed while one timer is running and another one ends.
+    await ask(page, 'start a 25 minute timer');
+    await page.evaluate(() => { globalThis.nova.timers.start(2, 'tea'); });
+    await page.goto('about:blank');
+    await page.waitForTimeout(3000);
+    await page.goto(`${URL0}?test`);
+    await page.waitForFunction(() => /tea/i.test(document.querySelector('#nova').textContent));
+    const left = await text(page, '#timer');
+    check('Timers survive the app closing', /^2[34]:\d\d$/.test(left ?? ''), `${await text(page, '#nova')} | ${left} left on the other one`);
+    await ask(page, 'stop the timer');
+
+    // The internet goes away and the forecast gets old.
+    const age = (h) => page.evaluate((hours) => { const k = 'nova.weather.v1'; const w = JSON.parse(localStorage.getItem(k)); w.data.fetchedAt -= hours * 3_600_000; localStorage.setItem(k, JSON.stringify(w)); }, h);
+    state.offline = true;
+    await age(2);
+    await page.reload();
+    await engine(page);
+    const old = await ask(page, "what's the weather");
+    await page.screenshot({ path: join(shots, 'weather-old.png') });
+    check('Old weather is called old', /from 2 hours ago/i.test(old.said) && /2 hours ago/.test(await text(page, '#card')), old.said);
+    const lost = await ask(page, 'what tasks do I have today');
+    check('No internet is said plainly', !/you have \d/i.test(lost.said), lost.said);
+    state.offline = false;
+    const back = await ask(page, "what's the weather");
+    check('Fresh weather returns with the internet', !/ago/.test(back.said), back.said);
+
+    // A Gmail pass that ran out must never sound like "no reply".
+    await page.evaluate(() => { const n = globalThis.nova; n.google.set({ token: 'mail-token', expiresAt: Date.now() - 1000 }); });
+    const expired = await ask(page, 'did I hear back from Brightwell');
+    check('An expired Gmail pass is not reported as no reply', /ran out|connect/i.test(expired.said) && !/no reply|haven't/i.test(expired.said), expired.said);
+    const real = problems.filter((p) => !/ERR_INTERNET|ERR_FAILED/.test(p));
+    check('No page errors in a long session', real.length === 0, real.join(' | ').slice(0, 500));
+    await ctx.close();
+  },
+
   async offline() {
     let s = await open(profile);
     await s.page.goto(`${URL0}?test`);

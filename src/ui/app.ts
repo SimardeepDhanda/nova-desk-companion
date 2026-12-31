@@ -227,22 +227,30 @@ export class App {
       case 'selftest':
         this.onSelfTest?.(m);
         return;
-      case 'wake':
+      case 'wake': {
+        const slept = this.asleep;
         this.wakeUp();
         this.assistant.cancel();
         this.listening = true;
         this.you('');
         this.caption('');
-        this.character.set('listening');
+        // A startled blink first if she was asleep. She is already listening behind it.
+        if (slept) setTimeout(() => { if (this.listening && this.character.mood === 'waking') this.character.set('listening'); }, 350);
+        else this.character.set('listening');
         this.drawMic();
         this.touch();
         return;
+      }
       case 'speech':
+        // More words after a pause: whatever was being prepared is for half a question.
+        this.assistant.dropDraft();
+        if (this.listening && this.character.mood === 'thinking') this.character.set('listening');
         this.touch();
         return;
       case 'heard':
         this.you(m.text);
         if (!m.final) {
+          if (m.text.split(' ').length < 3) return; // "What" is only the start of a question.
           if (route(m.text, this.settings.get().wakePhrase).intent.type === 'chat') this.character.set('thinking');
           this.assistant.guess(m.text);
           return;
@@ -261,13 +269,13 @@ export class App {
   }
 
   async ask(text: string, voice: boolean, waited = 0): Promise<void> {
+    this.expectReply = false; // Before stopping, or an unanswered question would open the microphone again.
     this.mouth.stop();
     this.wakeUp();
     this.touch();
     this.you(capitalize(text));
     this.caption('');
     this.endMood = 'idle';
-    this.expectReply = false;
     this.character.set('thinking');
     const m = { what: 'chat', since: performance.now() - waited, voice };
     this.measuring = m;
@@ -582,7 +590,7 @@ export class App {
     if (!c) return el.replaceChildren();
     el.replaceChildren(
       h('header', {}, h('h2', {}, c.title), h('button', { type: 'button', 'aria-label': 'Close', onClick: () => this.showCard(null) }, icon('close') as unknown as Node)),
-      h('ul', {}, c.rows.map((r) => h('li', {}, h('b', {}, r.main), r.sub ? h('span', {}, r.sub) : null, r.href ? h('div', {}, h('a', { href: r.href, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Gmail')) : null)), c.rows.length ? null : h('li', {}, h('span', {}, 'Nothing here.'))),
+      h('ul', {}, c.rows.map((r) => h('li', r.icon ? { class: 'day' } : {}, r.icon ? (icon(r.icon) as unknown as Node) : null, h('b', {}, r.main, r.end ? h('i', {}, r.end) : null), r.sub ? h('span', {}, r.sub) : null, r.href ? h('div', {}, h('a', { href: r.href, target: '_blank', rel: 'noopener noreferrer' }, 'Open in Gmail')) : null)), c.rows.length ? null : h('li', {}, h('span', {}, 'Nothing here.'))),
       h('p', { class: `source${c.demo ? ' demo' : ''}` }, c.source),
     );
   }

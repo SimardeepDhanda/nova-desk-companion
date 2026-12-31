@@ -1,4 +1,5 @@
 import { requestJson, type Fetcher } from './http';
+import { capitalize } from './text';
 import type { Card, Intent, Reply } from './types';
 
 export interface WeatherData {
@@ -153,7 +154,11 @@ export function weatherReply(d: WeatherData, intent: Extract<Intent, { type: 'ge
   if (!fresh) say = `I can't reach the forecast, so this is from ${age} ago. ${say}`;
   const card: Card = {
     kind: 'weather', title: city, source: `Open-Meteo, updated ${mins < 1 ? 'just now' : `${age} ago`}`,
-    rows: d.days.slice(todayIdx).map((x, i) => ({ main: `${i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(`${x.date}T12:00`).toLocaleDateString('en-US', { weekday: 'long' })}  ${x.max}° / ${x.min}°`, sub: `${describe(x.code)}, ${x.rainChance}% chance of rain or snow` })),
+    rows: d.days.slice(todayIdx, todayIdx + 3).map((x, i) => ({
+      main: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(`${x.date}T12:00`).toLocaleDateString('en-US', { weekday: 'long' }),
+      end: `${x.max}° / ${x.min}°`, icon: glyph(x.code),
+      sub: capitalize(describe(x.code)) + (x.rainChance >= 10 ? `, ${x.rainChance}% chance of rain or snow` : ''),
+    })),
   };
   return { say, card, mood: 'speaking' };
 }
