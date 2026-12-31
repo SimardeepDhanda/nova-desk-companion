@@ -330,6 +330,24 @@ const parts = {
   // Needs `npx playwright-core install --with-deps webkit`, so it only runs when asked for by name.
   async safari() {
     const { ctx, page, problems } = await open(profile);
+    await page.goto(`${URL0}?test`);
+    console.log('      installed {storage}', JSON.stringify(await page.evaluate(async () => {
+      const out = {};
+      try {
+        const c = await caches.open('probe');
+        await c.put('/nova/probe', new Response('x'));
+        out.small = !!(await c.match('/nova/probe'));
+        out.keys = (await c.keys()).length;
+        await c.put('/nova/big', new Response(new Uint8Array(3e7)));
+        out.big = !!(await c.match('/nova/big'));
+        out.again = (await (await caches.open('probe')).keys()).length;
+        out.names = await caches.keys();
+        out.estimate = await navigator.storage?.estimate?.();
+        await caches.delete('probe');
+      } catch (e) { out.error = String(e); }
+      try { const d = await navigator.storage.getDirectory(); const f = await d.getFileHandle('probe', { create: true }); out.files = f.createWritable ? 'writable' : 'worker only'; } catch (e) { out.files = String(e); }
+      return out;
+    })));
     await install(page);
     await page.goto(`${URL0}?test`);
     const state = () => page.evaluate(async () => { const n = globalThis.nova; return { setup: n.settings.get().setupDone, speech: await n.models.installed('speech'), info: n.speechInfo, error: n.speechError, brain: n.brain.state(), brainError: n.brain.error, agent: navigator.userAgent, heap: typeof SharedArrayBuffer }; });
