@@ -15,7 +15,7 @@ Target: a reply starts within 3 seconds of the end of your sentence.
 | "Hey Nova, how do airplanes fly?" (a real chat answer) | 1.1 to 1.4 s |
 | Typed built-in commands | under 0.01 s |
 | Safari's engine, estimate for a spoken command | 1.0 s |
-| Safari's engine, estimate for a spoken chat question | about 1.8 s |
+| Safari's engine, estimate for a spoken chat question | 1.8 to 2.4 s over three runs |
 
 Chat used to be estimated at 2.5 to 3.6 seconds in Safari's engine. Nova now starts thinking at your first short pause, and starts talking at the first natural break in her sentence.
 
@@ -35,7 +35,8 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 | Timers | App closed while one timer ended and another ran | The first is announced on return, the second is still right |
 | Weather with no internet | A two hour old forecast | Says it is two hours old, then updates when the internet is back |
 | Waiting on the desk | Microphone on, nobody talking | No network traffic, about 8% of one processor core |
-| Animation while thinking | Counted frames in Chrome | 61 a second |
+| Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 49 in Safari's engine on a test server with no graphics card |
+| Final check | The same tests on GitHub's servers | 150 of 150 automated tests, 39 of 39 in Chrome, 4 of 4 in Safari's engine |
 | Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored, an expired pass never reported as "no reply" |
 | Privacy | All network traffic recorded, built files searched | Only the weather, Todoist and Google services were contacted. No secrets and no way to change email |
