@@ -32,7 +32,7 @@ A microphone only works on a secure (`https://`) address, so the files have to b
 
 1. Repository Settings > General > Change visibility > Public.
 2. Settings > Pages > Source: **GitHub Actions**.
-3. Actions > Test and publish > **Run workflow**. About ten minutes later the address is `https://YOUR-NAME.github.io/nova-desk-companion/`.
+3. Actions > Test and publish > **Run workflow**. About five minutes later the address is `https://YOUR-NAME.github.io/nova-desk-companion/`.
 
 **Cloudflare Pages.** The repository can stay private.
 

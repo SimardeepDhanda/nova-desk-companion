@@ -13,9 +13,11 @@ Target: a reply starts within 3 seconds of the end of your sentence.
 | "Hey Nova, what time is it?" | 0.6 s |
 | "Hey Nova, what's the weather like tomorrow?" (forecast already loaded) | 0.6 s |
 | Typed built-in commands | under 0.01 s |
-| Typed chat question, LFM2.5 on one processor core | 0.6 to 0.8 s to the first sentence |
+| Typed chat question, LFM2.5 on one processor core | 0.3 to 0.8 s to the first sentence |
+| Safari's engine, estimate for a spoken command | 1.0 s |
+| Safari's engine, estimate for a spoken chat question | 2.5 s |
 
-Spoken times run from the end of speech to the caption. The iPhone's own voice adds a little. An iPhone 11 may be slower, so if an answer is not ready after 2.1 seconds, Nova says something short such as "Let me think" first. That keeps the first sound inside 3 seconds, but the full answer can come later.
+The Safari figures come from Nova's own speed test on a shared server, and they vary: an earlier run gave 3.6 seconds for chat. Spoken times run from the end of speech to the caption. The iPhone's own voice adds a little. An iPhone 11 may be slower, so if an answer is not ready after 2.1 seconds, Nova says something short such as "Let me think" first. That keeps the first sound inside 3 seconds, but the full answer can come later.
 
 ## Tested
 
@@ -29,7 +31,8 @@ Spoken times run from the end of speech to the caption. The iPhone's own voice a
 | Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored |
 | Privacy | All network traffic recorded | Only the weather, Todoist and Google services were contacted |
-SAFARI_ROW
+| Safari's engine (WebKit 27.2 on Linux, iPhone 11 screen size) | The built app, no microphone | Hearing, chat, commands and offline files all work |
+| Final check | The same tests on GitHub's servers with LFM2.5 | 145 of 145 automated tests, 26 of 26 in Chrome, 4 of 4 in Safari's engine |
 
 ## Not tested
 
@@ -45,6 +48,7 @@ SAFARI_ROW
 - iPhones do not let a web app listen or ring timers with the screen locked or the app closed.
 - Gmail has to be reconnected about once an hour.
 - The small thinking model gets some facts wrong. Fun facts and jokes come from a written list instead.
+- In Safari's engine, starting up took about 15 seconds before both hearing and chat were ready. This happens only when the app opens.
 - iPhones play sound more quietly while the microphone is on ([WebKit bug 236219](https://bugs.webkit.org/show_bug.cgi?id=236219)). There is a setting for it.
 - iOS 27.0 can crackle while the microphone is on ([WebKit bug 326286](https://bugs.webkit.org/show_bug.cgi?id=326286)). One report says 27.2 fixed it.
 
