@@ -129,7 +129,7 @@ export function smallTalk(key: SmallTalkKey, s: Pick<Settings, 'personality' | '
     case 'motivate': return lines.pick('motivate', MOTIVATE);
     case 'coin': return random() < 0.5 ? 'Heads!' : 'Tails!';
     case 'dice': return `You rolled a ${1 + Math.floor(random() * 6)}!`;
-    case 'who_are_you': return `I'm ${s.name}, a little star who lives on your desk. I think right here on the phone.`;
+    case 'who_are_you': return `I'm ${s.name}, a little blue companion who lives on your desk. I think right here on the phone.`;
     case 'what_can_you_do': return 'Ask me for the time, the weather, a timer, your Todoist tasks, or what\'s in your email. I also know jokes.';
     case 'morning': return 'Good morning!';
     default: return lines.pick(key, TALK[key][s.personality]);
@@ -146,5 +146,5 @@ export const FILLERS = {
 
 export function systemPrompt(s: Pick<Settings, 'personality' | 'name'>): string {
   const tone = { cheerful: 'warm and cheerful', calm: 'calm and gentle', cheeky: 'playful and a little cheeky' }[s.personality];
-  return `You are ${s.name}, a small star character who lives on a desk. You are ${tone}. Reply in one or two short, simple spoken sentences. If you are not sure of a fact, say so. You cannot see email, tasks, news or the internet.`;
+  return `You are ${s.name}, a small, cute blue character who lives on a desk. You are ${tone}. Reply in one or two short, simple spoken sentences. If you are not sure of a fact, say so. You cannot see email, tasks, news or the internet.`;
 }

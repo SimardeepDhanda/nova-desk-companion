@@ -331,6 +331,7 @@ export class Assistant {
     const sv = this.sv.tasks();
     if (!sv) return { say: 'Todoist isn\'t connected yet. You can add your token in Settings.', mood: 'confused' };
     slow('tasks');
+    this.stage.mood('organizing');
     const tasks = await sv.list(range, signal);
     const pre = sv.demo ? 'In the sample list, ' : '';
     const when = { today: 'for today', overdue: 'overdue', tomorrow: 'for tomorrow', upcoming: 'in the next week' }[range];
@@ -351,6 +352,7 @@ export class Assistant {
     if (dup && !confirmed) return this.ask({ kind: 'confirm_task', text, reminder }, `I just sent "${t}". Add it again?`);
     if (voice && !confirmed && this.sv.settings().confirmVoiceTasks) return this.ask({ kind: 'confirm_task', text, reminder }, `Add "${t}"?`);
     slow('add');
+    this.stage.mood('writing');
     // Remembered before sending, so an unclear failure still asks before a second copy is made.
     this.lastAdded = { text: t.toLowerCase(), at: now };
     let task: Task;
@@ -388,6 +390,7 @@ export class Assistant {
         : { say: 'Gmail isn\'t connected yet. You can sign in from Settings.', mood: 'confused' };
     }
     slow('mail');
+    this.stage.mood('reading');
     const who = resolveAlias(q.who, this.sv.settings().vocabulary);
     const r = await answerMail(sv, { ...q, who }, this.now().getTime(), signal);
     if (r.expectReply) this.pending = { what: { kind: 'mail', q }, until: this.now().getTime() + PENDING_MS };

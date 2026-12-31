@@ -44,6 +44,16 @@ export function glyph(code: number): 'sun' | 'cloud' | 'rain' | 'snow' | 'storm'
   return 'cloud';
 }
 
+/** What Nova holds or wears while she talks about the weather. */
+export type Scene = 'rain' | 'sun' | 'snow' | 'cloud';
+
+export function scene(code: number, feels: number): Scene {
+  const g = glyph(code);
+  if (g === 'rain' || g === 'storm') return 'rain';
+  if (g === 'snow' || feels <= -5) return 'snow';
+  return g === 'sun' ? 'sun' : 'cloud';
+}
+
 interface ForecastResponse {
   current: { temperature_2m: number; apparent_temperature: number; weather_code: number; wind_speed_10m: number };
   daily: { time: string[]; weather_code: number[]; temperature_2m_max: number[]; temperature_2m_min: number[]; precipitation_probability_max: (number | null)[] };
@@ -153,7 +163,8 @@ export function weatherReply(d: WeatherData, intent: Extract<Intent, { type: 'ge
   if (intent.aspect === 'clothes') say += d.feels <= 5 ? ' Wear a warm coat.' : d.feels <= 14 ? ' A jacket is a good idea.' : ' You can skip the jacket.';
   if (!fresh) say = `I can't reach the forecast, so this is from ${age} ago. ${say}`;
   const card: Card = {
-    kind: 'weather', title: city, source: `Open-Meteo, updated ${mins < 1 ? 'just now' : `${age} ago`}`,
+    kind: 'weather', title: city,
+    scene: intent.when === 'now' ? scene(d.code, d.feels) : scene(day.code, intent.when === 'today' ? d.feels : day.max), source: `Open-Meteo, updated ${mins < 1 ? 'just now' : `${age} ago`}`,
     rows: d.days.slice(todayIdx, todayIdx + 3).map((x, i) => ({
       main: i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : new Date(`${x.date}T12:00`).toLocaleDateString('en-US', { weekday: 'long' }),
       end: `${x.max}° / ${x.min}°`, icon: glyph(x.code),

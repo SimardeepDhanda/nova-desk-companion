@@ -77,6 +77,8 @@ jobs:
       - run: npm install --no-save playwright-core@1.45.3
       - run: npx playwright-core install --with-deps webkit
       - run: npm run e2e -- safari
+        env:
+          NO_STORAGE: '1'
   publish:
     needs: [build, safari]
     if: ${{ !github.event.repository.private }}

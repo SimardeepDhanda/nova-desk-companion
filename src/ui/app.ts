@@ -54,6 +54,10 @@ export class App {
   private endMood: Mood = 'idle';
   private expectReply = false;
   private lastSaid = '';
+  /** How Nova stands while she gives this answer: beside its card, or just talking. */
+  private answerPose: Mood = 'speaking';
+  /** What she is busy with until the answer is ready. */
+  private doing: Mood = 'thinking';
   private micResting = false;
   private speechMissing = false;
   private sounding: { entry: Latency; since: number } | null = null;
@@ -116,12 +120,19 @@ export class App {
   private stage: Stage = {
     say: (text, { first, filler, joins }) => {
       if (first) this.mark(filler);
-      if (this.character.mood !== 'dancing') this.character.set('speaking');
+      // A short "let me look" is said without putting down the letter or the clipboard.
+      if (filler) { if (this.character.mood === 'thinking') this.character.set('speaking'); }
+      else if (this.character.mood !== 'dancing') this.character.set(this.answerPose);
       this.lastSaid = joins ? `${this.lastSaid} ${text}` : text;
       this.mouth.say(text, this.lastSaid);
     },
-    card: (c) => this.showCard(c),
+    card: (c) => {
+      this.showCard(c);
+      if (c?.scene) this.character.setScene(c.scene);
+      this.answerPose = !c ? 'speaking' : c.kind === 'weather' ? 'weather' : 'sharing';
+    },
     mood: (m) => {
+      this.doing = m;
       this.character.set(m);
       if (m === 'dancing') this.endMood = 'dancing';
     },
@@ -276,6 +287,8 @@ export class App {
     this.you(capitalize(text));
     this.caption('');
     this.endMood = 'idle';
+    this.doing = 'thinking';
+    this.answerPose = 'speaking';
     this.character.set('thinking');
     const m = { what: 'chat', since: performance.now() - waited, voice };
     this.measuring = m;
@@ -335,6 +348,7 @@ export class App {
 
   async setMuted(on: boolean): Promise<void> {
     this.muted = on;
+    this.character.setMuted(on);
     if (on) {
       this.listening = false;
       this.ears.mode('off');
@@ -363,13 +377,15 @@ export class App {
   // ---- talking --------------------------------------------------------
 
   private finishedTalking(): void {
+    this.character.hush();
     clearTimeout(this.captionTimer);
     this.captionTimer = setTimeout(() => { this.you(''); this.caption(''); }, 6000);
     if (this.assistant.busy()) {
       // A filler has finished and the real answer is still on its way.
-      this.character.set('thinking');
+      this.character.set(this.doing);
       return;
     }
+    this.character.rest(this.restMood());
     const mood = this.endMood;
     this.endMood = 'idle';
     if (mood === 'dancing') this.character.react('dancing', 3600);
@@ -411,13 +427,18 @@ export class App {
   // ---- sleep, quiet hours, screen -------------------------------------
 
   private restMood(): Mood {
-    return this.asleep ? 'sleeping' : this.muted ? 'muted' : 'idle';
+    return this.asleep ? 'sleeping' : this.focusing() ? 'working' : this.muted ? 'muted' : 'idle';
+  }
+
+  /** A focus session is running, so Nova works alongside. */
+  private focusing(): boolean {
+    return this.timers.all().some((t) => t.phase === 'focus');
   }
 
   touch(): void {
     clearTimeout(this.sleepTimer);
     const m = this.settings.get().sleepAfterMinutes;
-    if (m > 0) this.sleepTimer = setTimeout(() => (this.mouth.speaking() || this.listening || this.assistant.busy() || document.querySelector('dialog[open]') ? this.touch() : this.fallAsleep()), m * 60_000);
+    if (m > 0) this.sleepTimer = setTimeout(() => (this.mouth.speaking() || this.listening || this.assistant.busy() || this.focusing() || document.querySelector('dialog[open]') ? this.touch() : this.fallAsleep()), m * 60_000);
   }
 
   private fallAsleep(): void {
@@ -519,6 +540,7 @@ export class App {
     document.body.classList.toggle('calm', s.reduceMotion);
     $('character').setAttribute('aria-label', `Talk to ${s.name}`);
     document.title = s.name;
+    this.character.setPersonality(s.personality);
     if (changed.some((c) => c === 'wakePhrase' || c === 'name' || c === 'wakeSensitivity' || c === 'vocabulary')) void this.startSpeech();
     if (changed.some((c) => c === 'brain' || c === 'accelerator' || c === 'personality' || c === 'name')) {
       this.assistant.forget();
@@ -560,6 +582,7 @@ export class App {
     const n = this.timers.next();
     const el = $('timer');
     const wasHidden = el.hidden;
+    this.character.rest(this.restMood());
     el.hidden = !n;
     if (!n) return;
     el.textContent = clockFormat(this.timers.remaining(n));

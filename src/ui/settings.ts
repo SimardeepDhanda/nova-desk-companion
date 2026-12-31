@@ -4,6 +4,7 @@ import type { GroupId } from '../core/models';
 import type { Settings } from '../core/settings';
 import { Todoist } from '../core/todoist';
 import type { Mood } from '../core/types';
+import type { Scene } from '../core/weather';
 import type { Place } from '../core/weather';
 import { pieces } from '../voice/words';
 import { Character } from './character';
@@ -188,7 +189,7 @@ export class Panels {
     };
 
     const stage = h('div', { class: 'stage' });
-    const moods: [Mood, string][] = [['idle', 'Idle'], ['listening', 'Listening'], ['thinking', 'Thinking'], ['speaking', 'Speaking'], ['happy', 'Happy'], ['confused', 'Confused'], ['sleeping', 'Sleeping'], ['waking', 'Waking'], ['error', 'Trouble'], ['muted', 'Muted'], ['dancing', 'Dancing']];
+    const moods: [Mood, string, Scene?][] = [['idle', 'Idle'], ['listening', 'Listening'], ['thinking', 'Thinking'], ['speaking', 'Speaking'], ['sleeping', 'Sleeping'], ['waking', 'Waking'], ['confused', 'Confused'], ['happy', 'Celebrating'], ['error', 'Trouble'], ['reading', 'Reading email'], ['writing', 'Writing'], ['working', 'Focus time'], ['organizing', 'Checking tasks'], ['weather', 'Rain', 'rain'], ['weather', 'Sun', 'sun'], ['weather', 'Snow', 'snow'], ['weather', 'Cloud', 'cloud'], ['sharing', 'Sharing'], ['muted', 'Muted'], ['dancing', 'Dancing']];
     const report = h('div', {});
     const testNote = h('small', { role: 'status' });
     const testBtn = h('button', { type: 'button', class: 'primary' }, 'Run speed test');
@@ -241,9 +242,11 @@ export class Panels {
       this.modelRow('speech', 'Hearing', 'Wake phrase and speech recognition.', () => void app.startSpeech()),
 
       h('h2', { id: 'sec-test' }, 'Speed test and checks'), h('div', { class: 'actions' }, testBtn, testNote), report,
-      h('h2', {}, 'Animation preview'), stage, h('div', { class: 'actions' }, moods.map(([m, t]) => h('button', { type: 'button', class: 'plain', onClick: () => {
+      h('h2', {}, 'Animation preview'), stage, h('div', { class: 'actions' }, moods.map(([m, t, scene]) => h('button', { type: 'button', class: 'plain', onClick: () => {
+        if (scene) this.preview!.setScene(scene);
+        this.preview!.setMuted(m === 'muted');
         this.preview!.set(m);
-        if (m === 'speaking') [0, 260, 520, 900, 1150, 1500].forEach((ms, i) => setTimeout(() => this.preview?.word(3 + (i % 3) * 3), ms));
+        if (m === 'speaking' || m === 'sharing') [0, 260, 520, 900, 1150, 1500].forEach((ms, i) => setTimeout(() => this.preview?.word(3 + (i % 3) * 3), ms));
       } }, t))),
 
       h('h2', { id: 'sec-demo' }, 'Try without accounts'), this.toggle('demo', 'Demo mode', 'Uses made-up tasks and email, always labelled as samples. Your accounts are not touched.'),
@@ -329,7 +332,7 @@ export class Panels {
       }
     };
     const pic = h('div', { class: 'stage' });
-    page(pic, h('div', {}, h('h1', {}, `Hi, I'm ${this.s().name}`), h('p', { class: 'lead' }, 'I\'m a little star, and I\'d like to live on your desk.'),
+    page(pic, h('div', {}, h('h1', {}, `Hi, I'm ${this.s().name}`), h('p', { class: 'lead' }, 'I\'d like to live on your desk.'),
       iphone && !standalone ? h('p', { class: 'note' }, 'First, add me to your Home Screen: tap Share, then Add to Home Screen, and keep "Open as Web App" on. Then open me from there, because the Home Screen app keeps its own copy of everything.') : null,
       h('p', {}, speech ? `I need to download my hearing and thinking parts once, ${MB(total)} in total. After that they work without internet.` : 'My hearing and thinking parts are not on this server yet, so for now I can only read what you type.'),
       h('div', { class: 'actions' }, speech ? h('button', { type: 'button', class: 'primary', onClick: () => { app.mouth.unlock(); unlockChime(); void download(); } }, `Download ${MB(total)}`) : null, h('button', { type: 'button', class: speech ? 'plain' : 'primary', onClick: speech ? mic : city }, speech ? 'Skip, just look around' : 'Carry on'))));

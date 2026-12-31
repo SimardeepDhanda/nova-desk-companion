@@ -57,7 +57,7 @@ const state = { hosts: new Set(), mail: [], writes: [], tasks: [{ id: '1', conte
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 
 async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
-  const ctx = safari ? await webkit.launchPersistentContext(profile, { ...devices['iPhone 11 landscape'] }) : await chromium.launchPersistentContext(profile, {
+  const ctx = safari ? await webkit.launchPersistentContext(profile, { ...devices['iPhone 11 landscape'], ...(process.env.NO_STORAGE ? { serviceWorkers: 'block' } : {}) }) : await chromium.launchPersistentContext(profile, {
     executablePath: process.env.CHROME ?? '/usr/bin/google-chrome', viewport: size, deviceScaleFactor: 2, hasTouch: true, permissions: ['microphone', 'clipboard-read', 'clipboard-write'],
     args: ['--no-sandbox', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', ...(mic ? [`--use-file-for-fake-audio-capture=${micFile(mic)}%noloop`] : [])],
   });
@@ -95,6 +95,14 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
     }
     return route.abort('blockedbyclient');
   });
+  if (process.env.NO_STORAGE) {
+    // The old test build of WebKit accepts files for storage and then forgets them, even tiny ones. Real iPhones
+    // do not, so here the downloaded files are read from the test server again. Everything else is the real thing.
+    const stand = `{const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u),put:async()=>{},delete:async()=>true,
+      keys:async()=>{const b=new URL('/nova/models/',location.origin);const m=await(await fetch(new URL('manifest.json',b))).json();return Object.values(m.groups).flatMap((g)=>g.files.flatMap((f)=>f.parts.map((p)=>({url:new URL(p.path,b).toString()}))))}}}`;
+    await ctx.addInitScript(stand);
+    await ctx.route(/voice\.worker.*\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: `${stand};${await r.text()}` }); });
+  }
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   // Older Playwright versions poll with eval, which Nova's security policy rightly blocks.
   if (safari) page.waitForFunction = async (fn, arg, { timeout = 30_000 } = {}) => {
@@ -170,11 +178,27 @@ const parts = {
     await page.screenshot({ path: join(shots, 'preview.png') });
     await page.getByRole('button', { name: 'Done' }).click();
 
+    await page.evaluate(() => { globalThis.poses = []; const svg = document.querySelector('#character svg'); new MutationObserver(() => globalThis.poses.push(svg.dataset.mood)).observe(svg, { attributes: true, attributeFilter: ['data-mood'] }); });
+    const poses = () => page.evaluate(() => { const p = globalThis.poses.filter((x, i, a) => x !== a[i - 1]); globalThis.poses = []; return p.join(' '); });
     const list = await ask(page, 'what tasks do I have today');
     await page.screenshot({ path: join(shots, 'tasks.png') });
     check('Todoist list', /co-op form/i.test(list.said) || /co-op form/i.test(await text(page, '#card')), list.said);
     await ask(page, 'add a task to call the recruiter tomorrow');
     check('Typed task is added once', state.writes.length === 1, JSON.stringify(state.writes));
+    const taskPoses = await poses();
+    await ask(page, "what's the weather");
+    await page.screenshot({ path: join(shots, 'weather.png') });
+    const weatherPoses = await poses();
+    await ask(page, 'start a pomodoro');
+    await page.waitForFunction(() => document.querySelector('#character svg').dataset.mood === 'working');
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(shots, 'focus.png') });
+    await ask(page, 'what time is it');
+    await page.waitForFunction(() => document.querySelector('#character svg').dataset.mood === 'working');
+    await ask(page, 'stop the timer');
+    await page.waitForFunction(() => document.querySelector('#character svg').dataset.mood === 'idle');
+    const focusPoses = await poses();
+    check('Nova\'s poses follow what she is doing', /organizing.*sharing.*writing.*sharing.*happy/.test(taskPoses) && /thinking weather/.test(weatherPoses) && /speaking.*working.*speaking.*working.*idle/.test(focusPoses), `${taskPoses} | ${weatherPoses} | ${focusPoses}`);
     state.todoistOk = false;
     const failed = await ask(page, 'add a task to buy milk tomorrow');
     check('A failed add is never called done, and never repeated', state.writes.length === 2 && !/^(added|done)/i.test(failed.last), failed.last);
@@ -330,24 +354,6 @@ const parts = {
   // Needs `npx playwright-core install --with-deps webkit`, so it only runs when asked for by name.
   async safari() {
     const { ctx, page, problems } = await open(profile);
-    await page.goto(`${URL0}?test`);
-    console.log('      installed {storage}', JSON.stringify(await page.evaluate(async () => {
-      const out = {};
-      try {
-        const c = await caches.open('probe');
-        await c.put('/nova/probe', new Response('x'));
-        out.small = !!(await c.match('/nova/probe'));
-        out.keys = (await c.keys()).length;
-        await c.put('/nova/big', new Response(new Uint8Array(3e7)));
-        out.big = !!(await c.match('/nova/big'));
-        out.again = (await (await caches.open('probe')).keys()).length;
-        out.names = await caches.keys();
-        out.estimate = await navigator.storage?.estimate?.();
-        await caches.delete('probe');
-      } catch (e) { out.error = String(e); }
-      try { const d = await navigator.storage.getDirectory(); const f = await d.getFileHandle('probe', { create: true }); out.files = f.createWritable ? 'writable' : 'worker only'; } catch (e) { out.files = String(e); }
-      return out;
-    })));
     await install(page);
     await page.goto(`${URL0}?test`);
     const state = () => page.evaluate(async () => { const n = globalThis.nova; return { setup: n.settings.get().setupDone, speech: await n.models.installed('speech'), info: n.speechInfo, error: n.speechError, brain: n.brain.state(), brainError: n.brain.error, agent: navigator.userAgent, heap: typeof SharedArrayBuffer }; });

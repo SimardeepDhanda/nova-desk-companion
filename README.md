@@ -1,6 +1,6 @@
 # Nova
 
-Nova is a small star who lives on a spare iPhone on your desk. Say "Hey Nova" and she answers: the time, the weather, timers, your Todoist tasks, what is in your email, or a chat.
+Nova is a small blue character who lives on a spare iPhone on your desk. Say "Hey Nova" and she answers: the time, the weather, timers, your Todoist tasks, what is in your email, or a chat.
 
 Listening and thinking both happen on the phone. No AI service is used, nothing costs money, and your voice never leaves the phone.
 

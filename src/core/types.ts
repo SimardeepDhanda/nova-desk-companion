@@ -45,7 +45,8 @@ export interface Routed {
 
 export type Mood =
   | 'idle' | 'listening' | 'thinking' | 'speaking' | 'happy' | 'confused'
-  | 'sleeping' | 'waking' | 'error' | 'muted' | 'dancing';
+  | 'sleeping' | 'waking' | 'error' | 'muted' | 'dancing'
+  | 'reading' | 'writing' | 'working' | 'organizing' | 'weather' | 'sharing';
 
 export interface Card {
   kind: 'tasks' | 'mail' | 'weather' | 'note';
@@ -53,6 +54,8 @@ export interface Card {
   source: string;
   /** Set for sample data, so it can never be mistaken for the real account. */
   demo?: boolean;
+  /** For the weather: what Nova holds or wears. */
+  scene?: 'rain' | 'sun' | 'snow' | 'cloud';
   rows: { main: string; sub?: string; href?: string; end?: string; icon?: 'sun' | 'cloud' | 'rain' | 'snow' | 'storm' | 'fog' }[];
 }
 
