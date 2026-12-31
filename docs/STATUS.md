@@ -36,6 +36,8 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 | Weather with no internet | A two hour old forecast | Says it is two hours old, then updates when the internet is back |
 | Waiting on the desk | Microphone on, nobody talking | No network traffic, about 8% of one processor core |
 | Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 49 in Safari's engine on a test server with no graphics card |
+| iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. Estimates: 1.0 s for a command, 2.1 s for chat. Starting up takes about 25 s |
+| New look | All 15 poses from the approved artwork, driven by real events | Tasks, weather and a focus session show the right poses in order |
 | Final check | The same tests on GitHub's servers | 150 of 150 automated tests, 39 of 39 in Chrome, 4 of 4 in Safari's engine |
 | Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored, an expired pass never reported as "no reply" |
@@ -54,6 +56,7 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 
 ## Known limits
 
+- Before iOS 18.4, a Home Screen app can't keep the screen on ([WebKit bug 254545](https://bugs.webkit.org/show_bug.cgi?id=254545)). Set Auto-Lock to Never.
 - iPhones do not let a web app listen or ring timers with the screen locked or the app closed.
 - Gmail has to be reconnected about once an hour.
 - The small thinking model gets some facts wrong. Fun facts and jokes come from a written list instead.

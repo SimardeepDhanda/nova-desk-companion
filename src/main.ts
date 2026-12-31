@@ -16,7 +16,7 @@ void start();
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   void navigator.serviceWorker.register('./sw.js').then((reg) => {
     const offer = () => {
-      const w = reg.waiting;
+      const w = reg?.waiting;
       if (!w || !navigator.serviceWorker.controller) return;
       // An update waits for a quiet moment instead of interrupting a conversation.
       const apply = () => {
@@ -25,7 +25,7 @@ if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       document.addEventListener('visibilitychange', apply);
     };
     offer();
-    reg.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', offer));
+    reg?.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', offer));
   });
   let first = !navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {

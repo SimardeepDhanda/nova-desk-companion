@@ -8,7 +8,7 @@ Listening and thinking both happen on the phone. No AI service is used, nothing 
 
 ## Put Nova on your iPhone
 
-You need an iPhone 11 or newer on **iOS 26 or later**, and about 1 GB free. Install the newest iOS your phone offers, because some versions have microphone bugs that Apple has since fixed.
+You need an iPhone 11 or newer with about 1 GB free. Nova is tested in the Safari engines of iOS 17 and iOS 27, so **iOS 17.4 or later** should work. If something misbehaves on an older version, updating iOS is the first thing to try.
 
 1. Publish the site (next section), which gives you an address starting with `https://`.
 2. Open that address in **Safari** on the phone.
@@ -16,7 +16,7 @@ You need an iPhone 11 or newer on **iOS 26 or later**, and about 1 GB free. Inst
 4. Open Nova from the Home Screen, not from Safari. The Home Screen app has its own storage.
 5. Tap **Download** and stay on Wi-Fi. It happens once.
 6. Allow the microphone, then choose your city.
-7. In iPhone Settings, set Display & Brightness > Auto-Lock to **Never**, and turn off Low Power Mode. Keep the phone on its charger.
+7. In iPhone Settings, set Display & Brightness > Auto-Lock to **Never** (required before iOS 18.4, where Home Screen apps can't keep the screen on themselves), and turn off Low Power Mode. Keep the phone on its charger.
 8. For a nicer voice, download one marked Enhanced or Premium in iPhone Settings > Accessibility, under the spoken content or read and speak voices. Then pick it in Nova's settings.
 9. In Nova's settings, tap **Run speed test**. It shows whether replies start within 3 seconds on your phone.
 
