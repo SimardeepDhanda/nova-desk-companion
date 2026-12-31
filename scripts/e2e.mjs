@@ -240,14 +240,22 @@ const parts = {
     const time = await ask(page, 'what time is it');
     const chat = await ask(page, 'why do cats purr?');
     const task = await ask(page, 'what tasks do I have today');
+    check('Safari engine: no blocked scripts or page errors', problems.length === 0, problems.join(' | ').slice(0, 800));
     await page.screenshot({ path: join(shots, 'safari-home.png') });
     check('Safari engine: commands and chat', /\d:\d\d/.test(time.said) && chat.ms <= 3000 && /connect/i.test(task.said), `${chat.ms} ms ${chat.said}`);
     await page.click('#btn-settings');
     await page.getByRole('button', { name: 'Run speed test' }).click();
     await page.getByText('Estimated reply in conversation').waitFor({ timeout: 60_000 });
     console.log((await page.locator('#settings table').innerText()).replace(/^/gm, '      '));
+    const again = await page.evaluate(async () => {
+      const n = globalThis.nova;
+      const pcm = Float32Array.from(new Int16Array(await (await fetch('./test-clip.wav')).arrayBuffer(), 44), (v) => v / 32768);
+      const out = [];
+      for (let i = 0; i < 8; i++) out.push(await new Promise((ok) => { n.onSelfTest = (r) => ok(Math.round(r.ms)); n.ears.selfTest(pcm); }));
+      return out;
+    });
+    console.log('      hearing the same clip 8 times, ms:', again.join(' '));
     check('Safari engine: speech recognition runs', !/hearing is not loaded/.test(await page.locator('#settings table').innerText()));
-    check('Safari engine: no blocked scripts or page errors', problems.length === 0, problems.join(' | ').slice(0, 800));
     await ctx.close();
   },
 

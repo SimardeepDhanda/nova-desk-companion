@@ -101,7 +101,7 @@ export async function fullTest(app: App, say: (s: string) => void): Promise<Row[
   rows.push(...(await capabilities(app)));
   say('Testing hearing');
   const hear = await testHearing(app);
-  rows.push(hear ? { name: 'Understanding a 2 second request', value: `${(hear.ms / 1000).toFixed(2)} s`, ok: hear.ms < 1000 } : { name: 'Understanding speech', value: 'Not tested, hearing is not loaded', ok: false });
+  rows.push(hear ? { name: `Understanding a ${(hear.audioMs / 1000).toFixed(1)} second request`, value: `${(hear.ms / 1000).toFixed(2)} s`, ok: hear.ms < 1000 } : { name: 'Understanding speech', value: 'Not tested, hearing is not loaded', ok: false });
   say('Testing thinking');
   const b = await testBrain(app);
   if (b) {
