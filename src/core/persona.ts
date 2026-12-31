@@ -1,4 +1,4 @@
-import type { SmallTalkKey } from './types';
+import type { FactTopic, SmallTalkKey } from './types';
 import type { Settings } from './settings';
 
 type Personality = Settings['personality'];
@@ -33,24 +33,39 @@ export const JOKES = [
   'What is a computer\'s favourite snack? Microchips.',
 ];
 
-export const FACTS = [
-  'Octopuses have three hearts and blue blood.',
-  'A day on Venus is longer than a year on Venus.',
-  'Honey almost never spoils if it stays sealed and dry.',
-  'Bananas are berries, but strawberries are not.',
-  'Light from the Sun takes about eight minutes to reach us.',
-  'Wombats make poop shaped like cubes.',
-  'Sharks were around before trees.',
-  'Sea otters sometimes hold hands while they sleep, so they don\'t drift apart.',
-  'A teaspoon of a neutron star would weigh billions of tonnes.',
-  'The Eiffel Tower gets a few inches taller in summer, because metal expands in heat.',
-  'Cows have best friends, and can get stressed when they are apart.',
-  'Canada has more lakes than any other country.',
-  'Your brain uses about a fifth of your body\'s energy.',
-  'Sound can\'t travel through empty space, so space is silent.',
-  'Hummingbirds are the only birds that can truly fly backwards.',
-  'There are more ways to shuffle a deck of cards than there are atoms on Earth.',
-];
+export const FACTS: Record<FactTopic, string[]> = {
+  space: [
+    'A day on Venus is longer than a year on Venus.',
+    'Light from the Sun takes about eight minutes to reach us.',
+    'A teaspoon of a neutron star would weigh billions of tonnes.',
+    'Sound can\'t travel through empty space, so space is silent.',
+    'Saturn is less dense than water, so it would float if you found a big enough bath.',
+    'The footprints on the Moon could last for millions of years, because there is no wind to blow them away.',
+  ],
+  animals: [
+    'Octopuses have three hearts and blue blood.',
+    'Wombats make poop shaped like cubes.',
+    'Sharks were around before trees.',
+    'Sea otters sometimes hold hands while they sleep, so they don\'t drift apart.',
+    'Cows have best friends, and can get stressed when they are apart.',
+    'Hummingbirds can fly backwards.',
+    'A cat\'s nose print is unique, a bit like your fingerprint.',
+  ],
+  science: [
+    'Your brain uses about a fifth of your body\'s energy.',
+    'There are more ways to shuffle a deck of cards than there are atoms on Earth.',
+    'Your bones are constantly being rebuilt, a little at a time.',
+  ],
+  food: [
+    'Honey almost never spoils if it stays sealed and dry.',
+    'Bananas are berries, but strawberries are not.',
+  ],
+  world: [
+    'The Eiffel Tower gets a few inches taller in summer, because metal expands in heat.',
+    'Canada has more lakes than any other country.',
+    'Russia and Canada are the two biggest countries in the world by area.',
+  ],
+};
 
 const MOTIVATE = [
   'Pick the smallest next step and do only that. Starting is the hard part, and you can start tiny.',
@@ -107,10 +122,10 @@ const TALK: Record<Exclude<SmallTalkKey, 'joke' | 'fact' | 'coin' | 'dice' | 'mo
   },
 };
 
-export function smallTalk(key: SmallTalkKey, s: Pick<Settings, 'personality' | 'name'>, lines: Lines, random: () => number = Math.random): string {
+export function smallTalk(key: SmallTalkKey, s: Pick<Settings, 'personality' | 'name'>, lines: Lines, random: () => number = Math.random, topic?: FactTopic): string {
   switch (key) {
     case 'joke': return lines.pick('joke', JOKES);
-    case 'fact': return lines.pick('fact', FACTS);
+    case 'fact': return lines.pick(`fact ${topic ?? ''}`, topic ? FACTS[topic] : Object.values(FACTS).flat());
     case 'motivate': return lines.pick('motivate', MOTIVATE);
     case 'coin': return random() < 0.5 ? 'Heads!' : 'Tails!';
     case 'dice': return `You rolled a ${1 + Math.floor(random() * 6)}!`;

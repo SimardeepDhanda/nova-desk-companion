@@ -38,7 +38,7 @@ button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; c
 #btn-mic.live { border-color: var(--periwinkle); } #btn-mic.hearing { background: var(--periwinkle); color: #12142b; border-color: var(--periwinkle); } #btn-mic.off { background: #3a2333; border-color: var(--bad); color: var(--bad); }
 #status { position: absolute; left: var(--sl); bottom: var(--sb); max-width: 24vw; min-height: 44px; padding: 6px 14px; border-radius: 22px; border: 1.5px solid var(--line); background: var(--panel); color: var(--soft); font-size: 14px; line-height: 1.25; text-align: left; }
 #status.warn { border-color: var(--bad); color: var(--bad); }
-#composer { position: absolute; left: 50%; bottom: calc(var(--sb) + 2px); transform: translateX(-50%); width: min(52vw, 520px); display: flex; gap: 8px; z-index: 3; }
+#composer { position: absolute; right: calc(var(--sr) + 194px); bottom: calc(var(--sb) + 2px); width: min(52vw, 520px); display: flex; gap: 8px; z-index: 3; }
 #composer input { flex: 1; min-width: 0; height: 50px; padding: 0 18px; border-radius: 25px; border: 1.5px solid var(--periwinkle); background: var(--panel); font-size: 17px; }
 .composing #captions { bottom: calc(var(--sb) + 60px); } .composing #status { display: none; }
 #card { position: absolute; right: var(--sr); top: var(--st); width: min(40vw, 380px); max-height: calc(100% - var(--st) - var(--sb) - 66px); overflow: auto; padding: 14px 16px; border-radius: 20px; border: 1.5px solid var(--line); background: var(--panel); animation: card-in .25s ease-out; }
@@ -74,7 +74,7 @@ table { width: 100%; border-collapse: collapse; font-size: 15px; } td { padding:
   #character { top: 16%; height: auto; width: min(86vw, 52vh); } .with-card #character { transform: translateX(-50%) scale(.6); transform-origin: 50% 0; top: 11%; }
   #card { left: var(--sl); right: var(--sr); width: auto; top: auto; bottom: calc(var(--sb) + 170px); max-height: 38%; } .with-card #corner-right { visibility: visible; }
   .hello { grid-template-columns: 1fr; align-content: center; }
-  #captions, .with-card #captions { left: var(--sl); right: var(--sr); width: auto; transform: none; bottom: calc(var(--sb) + 72px); } #composer { width: calc(100vw - 40px); bottom: calc(var(--sb) + 66px); } .composing #captions { bottom: calc(var(--sb) + 126px); }
+  #captions, .with-card #captions { left: var(--sl); right: var(--sr); width: auto; transform: none; bottom: calc(var(--sb) + 72px); } #composer { left: var(--sl); right: var(--sr); width: auto; bottom: calc(var(--sb) + 66px); } .composing.with-card #card { bottom: calc(var(--sb) + 214px); max-height: 34%; } .composing #captions { bottom: calc(var(--sb) + 126px); }
   #status { max-width: 44vw; }
 }
 @media (max-height: 360px) { #nova { font-size: 17px; } #captions { min-height: 44px; } #timer { top: calc(var(--st) + 66px); } }

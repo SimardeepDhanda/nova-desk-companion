@@ -1,4 +1,4 @@
-import type { Intent, MailKind, Routed, SmallTalkKey, TaskRange } from './types';
+import type { FactTopic, Intent, MailKind, Routed, SmallTalkKey, TaskRange } from './types';
 import { clean, stripWake, wordsToNumbers } from './text';
 
 const done = (intent: Intent): Routed => ({ intent, complete: true });
@@ -129,6 +129,15 @@ const SMALLTALK: [SmallTalkKey, RegExp][] = [
   ['sorry', /^(?:i'm |i am )?sorry\b/],
   ['motivate', /\b(?:motivate me|cheer me up|pep talk|encourage me|i need motivation)\b/],
 ];
+
+function factTopic(w: string): FactTopic | null {
+  if (/\b(?:space|stars?|planets?|moon|sun|galaxy|universe|astronomy)\b/.test(w)) return 'space';
+  if (/\b(?:animals?|cats?|dogs?|birds?|sharks?|octopus(?:es)?|ocean|sea|fish|nature)\b/.test(w)) return 'animals';
+  if (/\b(?:science|physics|math|maths|body|brain|numbers?)\b/.test(w)) return 'science';
+  if (/\b(?:food|fruit|honey|bananas?)\b/.test(w)) return 'food';
+  if (/\b(?:canada|world|earth|geography|places?)\b/.test(w)) return 'world';
+  return null;
+}
 
 /** Mail words, including how the speech model tends to hear them. */
 const MAIL = /\b(?:e ?mails?|e ?mailed|emiles|mails?|inbox|gmail|unready mails|messages? from)\b/;
@@ -287,6 +296,11 @@ export function route(raw: string, wakePhrase = 'Hey Nova', fromVoice = false): 
   if (/\b(?:turn (?:on|off)|play|open|call|text|order|buy)\b/.test(t) && /\b(?:lights?|lamp|music|song|spotify|youtube|netflix|mom|dad|uber|pizza)\b/.test(t) && !/^(?:why|how|what|who)\b/.test(t)) {
     return done({ type: 'unsupported', what: 'other' });
   }
+
+  // Facts come from a checked list, because small models make up the fun ones.
+  const fact = /\bfacts? (?:about|on) (?:the |an? )?(.+)$/.exec(t);
+  const topic = fact && !/^(?:why|how|is|are)\b/.test(t) ? factTopic(fact[1]!) : null;
+  if (topic) return done({ type: 'smalltalk', key: 'fact', topic });
 
   for (const [key, re] of SMALLTALK) if (re.test(t)) return { intent: { type: 'smalltalk', key }, complete: key !== 'hello' && key !== 'thanks' };
 

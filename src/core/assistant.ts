@@ -233,7 +233,7 @@ export class Assistant {
       case 'smalltalk':
         if (i.key === 'morning') return this.brief(slow, signal);
         if (i.key === 'dance') return { say: smallTalk('dance', s, this.lines, this.random), mood: 'dancing' };
-        return { say: smallTalk(i.key, s, this.lines, this.random), mood: ['joke', 'love', 'compliment', 'motivate', 'coin', 'dice', 'thanks'].includes(i.key) ? 'happy' : 'idle' };
+        return { say: smallTalk(i.key, s, this.lines, this.random, i.topic), mood: ['joke', 'love', 'compliment', 'motivate', 'coin', 'dice', 'thanks'].includes(i.key) ? 'happy' : 'idle' };
       case 'yes':
         return { say: 'Okay!' };
       case 'no':

@@ -16,7 +16,7 @@ export type Intent =
   | { type: 'start_pomodoro' }
   | { type: 'calc'; expression: string; value: number }
   | { type: 'convert'; value: number; from: string; to: string; result: number }
-  | { type: 'smalltalk'; key: SmallTalkKey }
+  | { type: 'smalltalk'; key: SmallTalkKey; topic?: FactTopic }
   | { type: 'brief' }
   | { type: 'stop' }
   | { type: 'sleep' }
@@ -27,6 +27,8 @@ export type Intent =
   | { type: 'unsupported'; what: 'mail_write' | 'task_write' | 'other' }
   | { type: 'clarify'; about: 'task_text' | 'timer_length' | 'mail_who' }
   | { type: 'chat'; text: string };
+
+export type FactTopic = 'space' | 'animals' | 'science' | 'food' | 'world';
 
 export type SmallTalkKey =
   | 'hello' | 'morning' | 'night' | 'thanks' | 'how_are_you' | 'who_are_you' | 'what_can_you_do'

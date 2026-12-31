@@ -201,6 +201,7 @@ const parts = {
     await brain(s.page);
     const t = await ask(s.page, 'what time is it');
     const c = await ask(s.page, 'why is the sky blue?');
+    await s.page.evaluate(() => globalThis.nova.todoistToken.set('fake-token', false));
     const w = await ask(s.page, 'what tasks do I have today');
     await s.page.screenshot({ path: join(shots, 'offline.png') });
     check('Opens and talks with no internet and no server', /\d:\d\d/.test(t.said) && c.said.length > 5 && c.ms <= 3000, `${t.said} | ${c.ms} ms ${c.said}`);
@@ -225,7 +226,7 @@ async function prepare() {
   await page.goto(`${URL0}?test`);
   await page.evaluate(async () => {
     const { models, settings } = globalThis.nova;
-    for (const g of ['speech', 'smol']) await models.install(g, () => {});
+    for (const g of ['speech', (await models.group('lfm')) ? 'lfm' : 'smol']) await models.install(g, () => {});
     settings.set({ setupDone: true, cityLabel: 'Toronto', latitude: 43.7, longitude: -79.42, timeZone: 'America/Toronto' });
   });
   await ctx.close();

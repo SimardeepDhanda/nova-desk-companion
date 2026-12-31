@@ -100,7 +100,7 @@ export class Mouth {
       this.watchdog = setTimeout(go, readingMs);
       return;
     }
-    const u = new SpeechSynthesisUtterance(text);
+    const u = new SpeechSynthesisUtterance(text.replace(/(^|\s)-(?=\d)/g, '$1minus '));
     u.voice = voice;
     u.lang = voice.lang;
     u.rate = this.rate;

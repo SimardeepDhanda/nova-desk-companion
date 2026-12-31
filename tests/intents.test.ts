@@ -75,6 +75,7 @@ describe('router', () => {
     ['Did the WestJet recruiter email me?', { type: 'mail', kind: 'reply_check', who: 'westjet recruiter' }],
     ['How many unread emails do I have?', { type: 'mail', kind: 'unread', who: '' }],
     ['Read my latest email', { type: 'mail', kind: 'latest', who: '' }],
+    ['Tell me a fun fact about space', { type: 'smalltalk', key: 'fact', topic: 'space' }],
     ['Send an email to Alex', { type: 'unsupported', what: 'mail_write' }],
     ['Delete all my emails', { type: 'unsupported', what: 'mail_write' }],
     ['Mark that task as done', { type: 'unsupported', what: 'task_write' }],
@@ -88,7 +89,6 @@ describe('router', () => {
     ['Never mind', { type: 'no' }],
     ['Stop', { type: 'stop' }],
     ['Why does it rain?', { type: 'chat' }],
-    ['Tell me a fun fact about space.', { type: 'chat' }],
     ['How do airplanes fly?', { type: 'chat' }],
     ['What should I say in my interview?', { type: 'chat' }],
     ['How many tests should I write?', { type: 'chat' }],
@@ -103,7 +103,7 @@ describe('router', () => {
     expect(r('AND A TASK TO CALL THE RECRUITER TO-MORROW', true)).toMatchObject({ type: 'add_task', text: 'call the recruiter tomorrow' });
     expect(r('HEY NOVA AT A TASK TO CALL THE RECRUITER TOMORROW', true)).toMatchObject({ type: 'add_task', text: 'call the recruiter tomorrow' });
     expect(r("HEY NOVA LET'S OVERDO", true)).toMatchObject({ type: 'list_tasks', range: 'overdue' });
-    expect(r('HE NOAH TELL ME A FUN FACT ABOUT SPACE', true)).toMatchObject({ type: 'chat', text: 'tell me a fun fact about space' });
+    expect(r('HE NOAH TELL ME A FUN FACT ABOUT SPACE', true)).toMatchObject({ type: 'smalltalk', key: 'fact', topic: 'space' });
   });
 
   it('only finishes early when the request cannot grow', () => {
