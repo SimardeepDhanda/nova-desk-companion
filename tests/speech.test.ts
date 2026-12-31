@@ -21,7 +21,7 @@ describe.skipIf(!existsSync(manifest))('speech engine', () => {
     for (const f of m.groups.speech.files) files[f.name] = new Uint8Array(Buffer.concat(f.parts.map((p) => readFileSync(`public/models/${p.path}`))));
     const wasm = readFileSync('src/voice/vendor/sherpa.wasm');
     const mod = await SherpaOnnx({ wasmBinary: wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.length) as ArrayBuffer, print: () => {}, printErr: () => {} });
-    engine = new SpeechEngine(mod, files, { wakePhrase: 'Hey Nova', name: 'Nova', sensitivity: 'normal', vocabulary: 'WestJet\nMagna' }, (e) => events.push(e));
+    engine = new SpeechEngine(mod, files, { wakePhrase: 'Hey Nova', name: 'Nova', sensitivity: 'normal', vocabulary: 'Larkspur\nBrightwell' }, (e) => events.push(e));
   }, 60_000);
 
   const hear = (file: string, tapped = false) => {

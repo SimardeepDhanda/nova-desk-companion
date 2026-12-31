@@ -10,7 +10,7 @@ import { json } from './helpers';
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64url');
 const NOW = new Date(2026, 11, 31, 12).getTime();
 const msg = (o: Partial<MailMessage> = {}): MailMessage => ({
-  id: 'm', threadId: 't', fromName: 'Magna HR', fromAddress: 'hr@magna.example', subject: 'Interview', receivedAt: NOW - 3_600_000, sentByMe: false, unread: false, snippet: '', body: '', ...o,
+  id: 'm', threadId: 't', fromName: 'Brightwell HR', fromAddress: 'hr@brightwell.example', subject: 'Interview', receivedAt: NOW - 3_600_000, sentByMe: false, unread: false, snippet: '', body: '', ...o,
 });
 const box = (...m: MailMessage[]) => new DemoMail(() => NOW, () => m);
 
@@ -63,9 +63,9 @@ describe('read-only guarantee', () => {
 
 describe('queries', () => {
   it('quotes every spoken word, so none can act as an operator', () => {
-    expect(buildQueries({ kind: 'reply_check', who: 'westjet recruiter', topic: '' })).toEqual([
-      'from:("westjet" "recruiter") -in:sent -in:drafts -in:spam -in:trash newer_than:180d',
-      'from:("westjet") -in:sent -in:drafts -in:spam -in:trash newer_than:180d',
+    expect(buildQueries({ kind: 'reply_check', who: 'larkspur recruiter', topic: '' })).toEqual([
+      'from:("larkspur" "recruiter") -in:sent -in:drafts -in:spam -in:trash newer_than:180d',
+      'from:("larkspur") -in:sent -in:drafts -in:spam -in:trash newer_than:180d',
     ]);
     expect(buildQueries({ kind: 'latest', who: 'a" in:trash', topic: '' })[0]).toContain('"a" "in:trash"');
     expect(buildQueries({ kind: 'unread', who: '', topic: '' })[0]).toMatch(/^is:unread in:inbox/);
@@ -73,8 +73,8 @@ describe('queries', () => {
   it('does not confuse similar names', () => {
     expect(senderMatches(msg({ fromName: 'Alexandra Kim', fromAddress: 'ak@x.test' }), 'alex')).toBe(false);
     expect(senderMatches(msg({ fromName: 'Alex Romero', fromAddress: 'ar@x.test' }), 'alex')).toBe(true);
-    expect(senderMatches(msg({ fromName: 'Dana', fromAddress: 'dana@careers.westjet.com' }), 'westjet recruiter')).toBe(true);
-    expect(senderMatches(msg({ fromName: 'Dana', fromAddress: 'dana@westjetcareers.com' }), 'westjet')).toBe(true);
+    expect(senderMatches(msg({ fromName: 'Dana', fromAddress: 'dana@careers.larkspur.com' }), 'larkspur recruiter')).toBe(true);
+    expect(senderMatches(msg({ fromName: 'Dana', fromAddress: 'dana@larkspurcareers.com' }), 'larkspur')).toBe(true);
   });
 });
 
@@ -96,26 +96,26 @@ describe('interview times', () => {
   });
 
   it('says where the time came from', async () => {
-    const r = await answerMail(box(msg({ body: 'Your interview is confirmed for January 6 at 2:30 PM EST.' })), { kind: 'event_time', who: 'magna', topic: 'interview' }, NOW);
-    expect(r.say).toBe('In the sample emails, your interview is January 6 at 2:30 PM EST, according to Magna HR.');
+    const r = await answerMail(box(msg({ body: 'Your interview is confirmed for January 6 at 2:30 PM EST.' })), { kind: 'event_time', who: 'brightwell', topic: 'interview' }, NOW);
+    expect(r.say).toBe('In the sample emails, your interview is January 6 at 2:30 PM EST, according to Brightwell HR.');
     expect(r.card!.rows[0]!.sub).toContain('confirmed for January 6 at 2:30 PM EST');
     expect(r.card!.demo).toBe(true);
   });
   it('ties "tomorrow" to the day the email arrived', async () => {
-    const r = await answerMail(box(msg({ receivedAt: NOW - 3 * 86_400_000, body: 'Your interview is confirmed for tomorrow at 9 AM.' })), { kind: 'event_time', who: 'magna', topic: 'interview' }, NOW);
+    const r = await answerMail(box(msg({ receivedAt: NOW - 3 * 86_400_000, body: 'Your interview is confirmed for tomorrow at 9 AM.' })), { kind: 'event_time', who: 'brightwell', topic: 'interview' }, NOW);
     expect(r.say).toContain('"tomorrow" at 9 AM');
     expect(r.say).toContain('The email came Monday');
   });
   it('asks which one when two companies match', async () => {
-    const r = await answerMail(box(msg({ body: 'Your interview is confirmed for January 6 at 2 PM.' }), msg({ id: 'n', threadId: 'u', fromName: 'WestJet', fromAddress: 'x@westjet.example', body: 'Your interview is confirmed for January 8 at 1 PM.' })), { kind: 'event_time', who: '', topic: 'interview' }, NOW);
+    const r = await answerMail(box(msg({ body: 'Your interview is confirmed for January 6 at 2 PM.' }), msg({ id: 'n', threadId: 'u', fromName: 'Larkspur', fromAddress: 'x@larkspur.example', body: 'Your interview is confirmed for January 8 at 1 PM.' })), { kind: 'event_time', who: '', topic: 'interview' }, NOW);
     expect(r.expectReply).toBe(true);
   });
   it('trusts the newest email', async () => {
-    const r = await answerMail(box(msg({ id: 'old', receivedAt: NOW - 9e8, body: 'Your interview is confirmed for January 6 at 2 PM.' }), msg({ id: 'new', body: 'Your interview has been rescheduled to January 9 at 4 PM.' })), { kind: 'event_time', who: 'magna', topic: 'interview' }, NOW);
+    const r = await answerMail(box(msg({ id: 'old', receivedAt: NOW - 9e8, body: 'Your interview is confirmed for January 6 at 2 PM.' }), msg({ id: 'new', body: 'Your interview has been rescheduled to January 9 at 4 PM.' })), { kind: 'event_time', who: 'brightwell', topic: 'interview' }, NOW);
     expect(r.say).toContain('January 9 at 4 PM');
   });
   it('never invents a time', async () => {
-    const r = await answerMail(box(msg({ body: 'We would like to interview you soon.' })), { kind: 'event_time', who: 'magna', topic: 'interview' }, NOW);
+    const r = await answerMail(box(msg({ body: 'We would like to interview you soon.' })), { kind: 'event_time', who: 'brightwell', topic: 'interview' }, NOW);
     expect(r.say).toContain("can't see a clear date or time");
   });
 });
@@ -123,13 +123,13 @@ describe('interview times', () => {
 describe('replies', () => {
   const mine = msg({ id: 'q', sentByMe: true, receivedAt: NOW - 9e7, fromName: 'Me' });
   it('separates a real reply from an unrelated email', async () => {
-    const q = { kind: 'reply_check', who: 'magna', topic: '' } as const;
-    expect((await answerMail(box(mine, msg({ body: 'Thanks!' })), q, NOW)).say).toContain('yes. Magna HR replied today');
+    const q = { kind: 'reply_check', who: 'brightwell', topic: '' } as const;
+    expect((await answerMail(box(mine, msg({ body: 'Thanks!' })), q, NOW)).say).toContain('yes. Brightwell HR replied today');
     expect((await answerMail(box(msg({ body: 'Newsletter' })), q, NOW)).say).toContain("isn't a reply to one of yours");
-    expect((await answerMail(box(mine), q, NOW)).say).toContain("didn't find anything from Magna");
+    expect((await answerMail(box(mine), q, NOW)).say).toContain("didn't find anything from Brightwell");
   });
   it('passes failures up instead of saying there was no reply', async () => {
     const g = new Gmail(() => null, vi.fn());
-    await expect(answerMail(g, { kind: 'reply_check', who: 'magna', topic: '' }, NOW)).rejects.toMatchObject({ kind: 'auth' });
+    await expect(answerMail(g, { kind: 'reply_check', who: 'brightwell', topic: '' }, NOW)).rejects.toMatchObject({ kind: 'auth' });
   });
 });

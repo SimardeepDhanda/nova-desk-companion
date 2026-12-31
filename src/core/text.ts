@@ -109,6 +109,20 @@ export function joinList(items: string[]): string {
 }
 
 /** Splits streamed text into finished sentences and the unfinished tail. */
+/**
+ * Splits off the opening of an unfinished sentence at a place where people pause anyway, so the voice
+ * can start before the sentence is complete. The opening has to make sense if nothing follows it.
+ */
+export function takeOpening(buffer: string): string | null {
+  const re = /([,;:])\s+(?=\S)|\s+(?=(because|but|so|which|while|since|although|and|when|where)\s)/gi;
+  for (const m of buffer.matchAll(re)) {
+    const head = buffer.slice(0, m.index + (m[1] ? 1 : 0));
+    const words = new Set(head.toLowerCase().trim().split(/\s+/)).size;
+    if (words >= (m[2]?.toLowerCase() === 'and' ? 5 : 3) && !/[.!?]/.test(head)) return head;
+  }
+  return null;
+}
+
 export function takeSentences(buffer: string): { done: string[]; rest: string } {
   const done: string[] = [];
   let rest = buffer;

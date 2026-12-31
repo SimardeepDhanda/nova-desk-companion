@@ -1,7 +1,7 @@
 import type { App } from './app';
 import type { ChatTurn } from '../core/assistant';
 import { systemPrompt } from '../core/persona';
-import { takeSentences } from '../core/text';
+import { takeOpening, takeSentences } from '../core/text';
 import { h } from './dom';
 
 export interface Row { name: string; value: string; ok?: boolean }
@@ -42,7 +42,7 @@ async function askOnce(app: App, q: string): Promise<BrainTest> {
   let sentence = 0;
   await app.brain.generate(m, (p) => {
     text += p;
-    if (!sentence && takeSentences(`${text} `).done.length) sentence = performance.now() - t;
+    if (!sentence && (takeSentences(`${text} `).done.length || takeOpening(text))) sentence = performance.now() - t;
   }, new AbortController().signal);
   return { firstTokenMs: app.brain.lastStats?.firstTokenMs ?? 0, firstSentenceMs: sentence || performance.now() - t, tokensPerSecond: app.brain.lastStats?.tokensPerSecond ?? 0 };
 }
@@ -106,7 +106,7 @@ export async function fullTest(app: App, say: (s: string) => void): Promise<Row[
   const b = await testBrain(app);
   if (b) {
     rows.push({ name: 'Thinking: first word', value: `${(b.firstTokenMs / 1000).toFixed(2)} s` });
-    rows.push({ name: 'Thinking: first full sentence', value: `${(b.firstSentenceMs / 1000).toFixed(2)} s` });
+    rows.push({ name: 'Thinking: first words ready to say', value: `${(b.firstSentenceMs / 1000).toFixed(2)} s` });
     rows.push({ name: 'Thinking: speed', value: `${b.tokensPerSecond.toFixed(1)} word pieces a second`, ok: b.tokensPerSecond >= 6 });
   }
   say('Testing animation');
@@ -117,8 +117,9 @@ export async function fullTest(app: App, say: (s: string) => void): Promise<Row[
     const cmd = 360 + hear.ms + 200;
     rows.push({ name: 'Estimated reply to a command', value: `${(cmd / 1000).toFixed(1)} s`, ok: cmd < 3000 });
     if (b) {
-      const chat = 720 + hear.ms * 0.4 + b.firstSentenceMs + 200;
-      rows.push({ name: 'Estimated reply in conversation', value: `${(chat / 1000).toFixed(1)} s${chat > 2300 ? ', with a short "let me think" first' : ''}`, ok: chat < 3000 });
+      // Thinking starts at the first short pause, while Nova makes sure that you have finished.
+      const chat = Math.max(720, 360 + hear.ms + b.firstSentenceMs) + 200;
+      rows.push({ name: 'Estimated reply in conversation', value: `${(chat / 1000).toFixed(1)} s${chat > 2100 ? ', with a short "let me think" first' : ''}`, ok: chat < 3000 });
     }
   }
   return rows;

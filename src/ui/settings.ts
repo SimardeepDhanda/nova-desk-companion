@@ -174,7 +174,7 @@ export class Panels {
       app.settings.set({ name: v, ...(follows ? { wakePhrase: `Hey ${v}` } : {}) });
       phrase.value = this.s().wakePhrase;
     });
-    const vocab = h('textarea', { value: this.s().vocabulary, placeholder: 'WestJet\nMagna\nprofessor = Helen Osei', 'aria-label': 'Names to know', spellcheck: false });
+    const vocab = h('textarea', { value: this.s().vocabulary, placeholder: 'Larkspur\nBrightwell\nprofessor = Helen Osei', 'aria-label': 'Names to know', spellcheck: false });
     vocab.addEventListener('change', () => app.settings.set({ vocabulary: vocab.value }));
     const range = (key: 'voiceRate', label: string, min: number, max: number) => {
       const i = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(this.s()[key]) });

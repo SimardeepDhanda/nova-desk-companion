@@ -105,7 +105,7 @@ export class DemoTasks implements TaskService {
       mk('d2', 'Send portfolio link to Priya', day(0), 4, '2:00 PM'),
       mk('d3', 'Water the plants', day(0)),
       mk('d4', 'Read chapter five', day(0)),
-      mk('d5', 'Prep questions for Magna interview', day(1), 3),
+      mk('d5', 'Prep questions for Brightwell interview', day(1), 3),
       mk('d6', 'Call grandma', day(3)),
     ];
   }

@@ -208,7 +208,7 @@ function mail(t: string): Routed | null {
   const sent = /^(?:did|has|have)\s+(.+?)\s+(?:e ?mail|e ?mailed)\b(?!\s+(?:say|from))/.exec(t);
   if (sent && names(sent[1]!)) return mk('reply_check', names(sent[1]!));
   const from = /\b(?:from|for|by)\s+(.+?)(?:\s+(?:say|says|said|about|today|yesterday|this week).*)?$/.exec(t);
-  // Without "from", the name sits in front: "what did the WestJet email say".
+  // Without "from", the name sits in front: "what did the Larkspur email say".
   const who = names(from ? from[1]! : (/^(.*?)\be ?mails?\b/.exec(t)?.[1] ?? '').replace(/\b(?:unread|unready|unriddy|unred|new|any|many|inbox|recently|important|newest)\b/g, ''));
   if (/\b(?:unread|unready|unriddy|unred|new|any)\b/.test(t)) return mk('unread', who);
   const about = /\babout\s+(.+)$/.exec(t);

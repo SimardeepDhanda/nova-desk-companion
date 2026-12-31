@@ -10,8 +10,8 @@ export function sampleMail(now: number): MailMessage[] {
   const inDays = (n: number) => new Date(now + n * 24 * H).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   return [
     m('s1', 't1', 75, 'Me', 'me@example.com', 'Software internship application', 'Hi Dana, thank you for taking the time to talk. Is there any update?', { sentByMe: true }),
-    m('s2', 't1', 26, 'Dana Whitlock (WestJet)', 'dana.whitlock@westjet.example', 'Re: Software internship application', 'Hi there,\nThanks for following up. The team enjoyed meeting you and we will share next steps by the end of the week.\nDana'),
-    m('s3', 't2', 20, 'Magna Talent Team', 'talent@magna.example', 'Interview confirmation', `Hello,\nYour interview is confirmed for ${inDays(3)} at 2:30 PM EST. It will be a video call and should take 45 minutes.\nMagna Talent Team`),
+    m('s2', 't1', 26, 'Dana Whitlock (Larkspur)', 'dana.whitlock@larkspur.example', 'Re: Software internship application', 'Hi there,\nThanks for following up. The team enjoyed meeting you and we will share next steps by the end of the week.\nDana'),
+    m('s3', 't2', 20, 'Brightwell Talent Team', 'talent@brightwell.example', 'Interview confirmation', `Hello,\nYour interview is confirmed for ${inDays(3)} at 2:30 PM EST. It will be a video call and should take 45 minutes.\nBrightwell Talent Team`),
     m('s4', 't3', 5, 'Prof. Helen Osei', 'h.osei@university.example', 'Project feedback', 'Good progress so far. Please add a short section on testing before the final submission.\nHelen', { unread: true }),
     m('s5', 't4', 2, 'Alex Romero', 'alex.romero@example.com', 'Saturday', 'Are we still on for climbing on Saturday? I booked the 11 AM slot.', { unread: true }),
   ];

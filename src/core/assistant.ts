@@ -4,7 +4,7 @@ import type { MailService } from './gmail';
 import { FILLERS, Lines, smallTalk, systemPrompt } from './persona';
 import { ServiceError } from './http';
 import type { Settings } from './settings';
-import { capitalize, clean, joinList, takeSentences } from './text';
+import { capitalize, clean, joinList, takeOpening, takeSentences } from './text';
 import { hourIn, isoDay, speakDate, speakDuration, speakTime } from './time';
 import { BREAK_SECONDS, FOCUS_SECONDS, type Timer, type TimerBox } from './timers';
 import type { Task, TaskService } from './todoist';
@@ -21,8 +21,8 @@ export interface Brain {
 }
 
 export interface Stage {
-  /** Speak and caption one sentence. The first call of a request is what the 3 second goal measures. */
-  say(text: string, opts: { first: boolean; filler: boolean }): void;
+  /** Speak and caption one sentence, or with `joins` the rest of one that has begun. The first call of a request is what the 3 second goal measures. */
+  say(text: string, opts: { first: boolean; filler: boolean; joins?: boolean }): void;
   card(card: Card | null): void;
   mood(mood: Mood): void;
   /** The whole answer has been handed over. */
@@ -61,6 +61,9 @@ type Pending =
   | { kind: 'timer_length' }
   | { kind: 'mail'; q: MailQuestion };
 
+/** An answer the model has begun before it is certain that the person has finished talking. */
+interface Draft { key: string; text: string; onText: (() => void) | null; done: Promise<void>; ctl: AbortController }
+
 class Superseded extends Error {}
 
 export class Assistant {
@@ -70,6 +73,7 @@ export class Assistant {
   private current: AbortController | null = null;
   private pending: { what: Pending; until: number } | null = null;
   private history: ChatTurn[] = [];
+  private draft: Draft | null = null;
   private lastAdded: { text: string; at: number } | null = null;
 
   constructor(private sv: Services, private stage: Stage) {
@@ -87,6 +91,7 @@ export class Assistant {
   }
 
   cancel(): void {
+    this.dropDraft();
     this.current?.abort();
     this.current = null;
   }
@@ -96,17 +101,50 @@ export class Assistant {
     this.pending = null;
   }
 
+  /**
+   * Starts working on a question at the first short pause. Nothing is said until `handle` confirms the
+   * same words. If the person carries on talking, the draft is thrown away.
+   */
+  guess(raw: string): void {
+    const s = this.sv.settings();
+    const i = route(raw, s.wakePhrase, true).intent;
+    if (i.type !== 'chat' || this.busy() || this.awaitingReply() || this.sv.brain.state() !== 'ready') return this.dropDraft();
+    if (this.draft?.key !== i.text) this.startDraft(i.text);
+  }
+
+  private dropDraft(): void {
+    this.draft?.ctl.abort();
+    this.draft = null;
+  }
+
+  private startDraft(text: string): Draft {
+    this.dropDraft();
+    const d: Draft = { key: text, text: '', onText: null, done: Promise.resolve(), ctl: new AbortController() };
+    d.done = this.sv.brain.generate(
+      [{ role: 'system', content: systemPrompt(this.sv.settings()) }, ...this.history, { role: 'user', content: capitalize(text) }],
+      (piece) => {
+        if (d.ctl.signal.aborted) return;
+        d.text += piece;
+        d.onText?.();
+      },
+      d.ctl.signal,
+    );
+    d.done.catch(() => {}); // Reported by whoever ends up using the draft.
+    this.draft = d;
+    return d;
+  }
+
   /** Runs one request from start to finish. A newer request cancels an older one. */
   async handle(raw: string, fromVoice: boolean, alreadyWaitedMs = 0): Promise<Intent['type'] | 'followup'> {
-    this.cancel();
+    this.current?.abort();
     const ctl = new AbortController();
     this.current = ctl;
     const s = this.sv.settings();
     let spoke = false;
     let fillerTimer: ReturnType<typeof setTimeout> | undefined;
-    const say = (text: string, filler = false) => {
+    const say = (text: string, filler = false, joins = false) => {
       if (ctl.signal.aborted) throw new Superseded();
-      this.stage.say(text, { first: !spoke, filler });
+      this.stage.say(text, { first: !spoke, filler, joins });
       spoke = true;
     };
     const armFiller = (kind: keyof typeof FILLERS) => {
@@ -115,6 +153,7 @@ export class Assistant {
       }, Math.max(250, FILLER_MS - alreadyWaitedMs));
     };
     let label: Intent['type'] | 'followup' = 'chat';
+    let usesDraft = false;
     try {
       const pending = this.takePending();
       let intent = route(raw, s.wakePhrase, fromVoice).intent;
@@ -126,6 +165,7 @@ export class Assistant {
         label = intent.type;
       }
       if (intent.type === 'chat') {
+        usesDraft = true;
         armFiller('chat');
         this.stage.mood('thinking');
         await this.chat(intent.text, say, ctl);
@@ -133,6 +173,7 @@ export class Assistant {
         if (!ctl.signal.aborted) this.stage.end({ expectReply: false, mood: 'idle' });
         return label;
       }
+      this.dropDraft();
       const confirmed = follow?.type === 'add_task' && pending?.kind === 'confirm_task';
       const reply = await this.answer(intent, fromVoice, confirmed, armFiller, ctl.signal);
       clearTimeout(fillerTimer);
@@ -151,7 +192,10 @@ export class Assistant {
       this.stage.end({ expectReply: false, mood: r.mood ?? 'error' });
     } finally {
       clearTimeout(fillerTimer);
-      if (this.current === ctl) this.current = null;
+      if (this.current === ctl) {
+        this.current = null;
+        if (usesDraft) this.draft = null;
+      }
     }
     return label;
   }
@@ -367,7 +411,7 @@ export class Assistant {
     return { say: parts.join(' '), mood: 'happy', ...(t?.length ? { card: this.taskCard('today', t, demo) } : {}) };
   }
 
-  private async chat(text: string, say: (t: string, filler?: boolean) => void, ctl: AbortController): Promise<void> {
+  private async chat(text: string, say: (t: string, filler?: boolean, joins?: boolean) => void, ctl: AbortController): Promise<void> {
     const st = this.sv.brain.state();
     if (st !== 'ready') {
       say(st === 'loading' ? 'My thinking part is still warming up. Ask me again in a moment.'
@@ -376,47 +420,65 @@ export class Assistant {
         : 'My thinking part isn\'t working right now. I can still do time, weather, timers, tasks and email.');
       return;
     }
-    const s = this.sv.settings();
-    const inner = new AbortController();
-    const stop = () => inner.abort();
+    const d = this.draft?.key === text ? this.draft : this.startDraft(text);
+    const slow = d.ctl.signal;
+    const stop = () => d.ctl.abort();
     ctl.signal.addEventListener('abort', stop, { once: true });
     const giveUp = setTimeout(stop, CHAT_GIVE_UP_MS);
-    let buffer = '';
+    let used = 0; // How much of the draft has been dealt with.
+    let opening = ''; // The start of a sentence that has already been spoken.
     const said: string[] = [];
     const speak = (raw: string) => {
       const t = forSpeech(raw);
       if (!t || said.length >= MAX_CHAT_SENTENCES) return;
       // Very small models can get stuck repeating themselves.
-      if (said.some((x) => similar(x, t))) return stop();
-      say(t);
+      if (!opening && said.some((x) => similar(x, t))) return stop();
+      const rest = opening ? forSpeech(raw.slice(opening.length)) : t;
+      if (rest) say(rest, false, opening !== '');
+      opening = '';
       clearTimeout(giveUp);
       said.push(t);
       if (said.length >= MAX_CHAT_SENTENCES) stop();
     };
+    const take = () => {
+      if (slow.aborted || ctl.signal.aborted) return;
+      const { done, rest } = takeSentences(d.text.slice(used));
+      used = d.text.length - rest.length;
+      for (const x of done) if (!slow.aborted) speak(x);
+      if (said.length || opening || slow.aborted) return;
+      const head = takeOpening(rest);
+      const t = head && forSpeech(head);
+      if (!head || !t) return;
+      say(t);
+      opening = head.trimStart();
+      used += head.length - opening.length; // The time limit stays on until a sentence is complete.
+    };
     let failure: unknown = null;
     try {
-      await this.sv.brain.generate(
-        [{ role: 'system', content: systemPrompt(s) }, ...this.history, { role: 'user', content: capitalize(text) }],
-        (piece) => {
-          if (inner.signal.aborted) return;
-          buffer += piece;
-          const { done, rest } = takeSentences(buffer);
-          buffer = rest;
-          for (const d of done) speak(d);
-        },
-        inner.signal,
-      );
+      d.onText = () => {
+        try {
+          take();
+        } catch {
+          stop(); // A newer request took over.
+        }
+      };
+      take();
+      await d.done;
     } catch (e) {
       failure = e;
     } finally {
+      d.onText = null;
       clearTimeout(giveUp);
       ctl.signal.removeEventListener('abort', stop);
     }
     if (ctl.signal.aborted) return;
+    const s = this.sv.settings();
+    const buffer = d.text.slice(used);
     // A last sentence with no full stop is kept only when the model really finished.
-    if (!inner.signal.aborted && !failure && buffer.trim() && (/[.!?]["')\]]?$/.test(buffer.trim()) || !said.length)) speak(buffer);
+    if (!slow.aborted && !failure && buffer.trim() && (/[.!?]["')\]]?$/.test(buffer.trim()) || !said.length)) speak(buffer.trimStart());
+    if (opening) said.push(forSpeech(opening));
     if (!said.length) {
-      say(inner.signal.aborted ? 'I\'m thinking too slowly on that one. Try a shorter question?' : 'I lost my train of thought. Could you ask me again?');
+      say(slow.aborted ? 'I\'m thinking too slowly on that one. Try a shorter question?' : 'I lost my train of thought. Could you ask me again?');
       return;
     }
     // One earlier exchange is enough for "why?" and keeps replies quick.

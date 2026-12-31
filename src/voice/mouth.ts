@@ -23,7 +23,7 @@ export interface MouthEvents {
 }
 
 export class Mouth {
-  private queue: string[] = [];
+  private queue: { text: string; caption: string }[] = [];
   current: SpeechSynthesisUtterance | null = null;
   private watchdog: ReturnType<typeof setTimeout> | undefined;
   private voices: SpeechSynthesisVoice[] = [];
@@ -60,8 +60,9 @@ export class Mouth {
     this.synth.speak(u);
   }
 
-  say(text: string): void {
-    this.queue.push(text);
+  /** The caption can hold more than the voice says, such as a whole sentence whose start was already spoken. */
+  say(text: string, caption = text): void {
+    this.queue.push({ text, caption });
     if (!this.active) {
       this.active = true;
       this.ev.onStart();
@@ -83,14 +84,15 @@ export class Mouth {
 
   private next(): void {
     clearTimeout(this.watchdog);
-    const text = this.queue.shift();
-    if (text === undefined) {
+    const next = this.queue.shift();
+    if (!next) {
       this.current = null;
       this.active = false;
       this.ev.onEnd();
       return;
     }
-    this.ev.onSentence(text);
+    const { text } = next;
+    this.ev.onSentence(next.caption);
     const mine = ++this.generation;
     const go = () => { if (mine === this.generation) this.next(); };
     const words = text.split(/\s+/).length;

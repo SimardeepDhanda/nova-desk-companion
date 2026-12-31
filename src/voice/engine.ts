@@ -57,7 +57,7 @@ export class SpeechEngine {
   private silentMs = 0;
   private listenMs = 0;
   private fromWake = false;
-  private last: { text: string; decodeMs: number; endMs: number } | null = null;
+  private last: { text: string; decodeMs: number; readyMs: number; told: boolean } | null = null;
 
   constructor(module: SherpaModule, files: Record<string, Uint8Array>, private cfg: EngineConfig, private emit: (e: EngineEvent) => void, private clock: () => number = () => performance.now()) {
     const fs = module.FS;
@@ -303,7 +303,7 @@ export class SpeechEngine {
       this.listenMs = Math.min(this.listenMs, 1000);
       return;
     }
-    this.last = { text: rest, decodeMs: ms, endMs: this.clock() };
+    this.last = { text: rest, decodeMs: ms, readyMs: this.silentMs + 100 + ms, told: false };
   }
 
   private maybeFinish(): void {
@@ -312,10 +312,12 @@ export class SpeechEngine {
     const { intent, complete } = route(l.text, this.cfg.wakePhrase);
     const wait = complete ? 0 : intent.type === 'add_task' || (intent.type === 'chat' && l.text.split(' ').length <= 2) ? END_FREE_TEXT_MS : END_MS;
     const waited = this.silentMs + 100; // the detector itself holds on for 100 ms
-    if (waited >= wait) return this.stopWith({ type: 'heard', text: l.text, final: true, sinceSpeechEndMs: waited + l.decodeMs, decodeMs: l.decodeMs });
-    if (l.endMs) {
-      l.endMs = 0;
-      this.emit({ type: 'heard', text: l.text, final: false, sinceSpeechEndMs: waited + l.decodeMs, decodeMs: l.decodeMs });
+    // The pause and the transcription overlap, so the person waits for whichever takes longer.
+    const since = Math.max(waited, l.readyMs);
+    if (waited >= wait) return this.stopWith({ type: 'heard', text: l.text, final: true, sinceSpeechEndMs: since, decodeMs: l.decodeMs });
+    if (!l.told) {
+      l.told = true;
+      this.emit({ type: 'heard', text: l.text, final: false, sinceSpeechEndMs: since, decodeMs: l.decodeMs });
     }
   }
 
@@ -391,6 +393,8 @@ const GREETING = /^(?:hey|hi|hello|ok|okay|yo)\s+/;
 export function startsWithWake(text: string, wakePhrase: string): boolean {
   const name = clean(wakePhrase).replace(GREETING, '');
   const names = name === 'nova' ? 'nova|novah|noba|hanova' : name.replace(/[^\p{L}\p{N} ]/gu, '');
+  // Near spellings that the recogniser writes for some voices. They only count right after "hey".
+  if (name === 'nova' && /^(?:hey|hay) (?:nola|nover|novo|nava|no va|know va)\b/.test(text)) return true;
   return new RegExp(`^(?:\\S{1,4} ){0,1}(?:hey|hay|hi|he|hello|ok|okay)? ?(?:${names})\\b`).test(text);
 }
 

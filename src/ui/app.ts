@@ -53,6 +53,7 @@ export class App {
   private asleep = false;
   private endMood: Mood = 'idle';
   private expectReply = false;
+  private lastSaid = '';
   private micResting = false;
   private speechMissing = false;
   private sounding: { entry: Latency; since: number } | null = null;
@@ -113,10 +114,11 @@ export class App {
   }
 
   private stage: Stage = {
-    say: (text, { first, filler }) => {
+    say: (text, { first, filler, joins }) => {
       if (first) this.mark(filler);
       if (this.character.mood !== 'dancing') this.character.set('speaking');
-      this.mouth.say(text);
+      this.lastSaid = joins ? `${this.lastSaid} ${text}` : text;
+      this.mouth.say(text, this.lastSaid);
     },
     card: (c) => this.showCard(c),
     mood: (m) => {
@@ -242,6 +244,7 @@ export class App {
         this.you(m.text);
         if (!m.final) {
           if (route(m.text, this.settings.get().wakePhrase).intent.type === 'chat') this.character.set('thinking');
+          this.assistant.guess(m.text);
           return;
         }
         this.listening = false;

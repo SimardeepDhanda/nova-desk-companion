@@ -14,7 +14,10 @@ const EXAMPLES: ChatTurn[] = [
   { role: 'assistant', content: 'Aw, that sounds rough. Maybe take a short break and drink some water?' },
 ];
 
-/** Both models use this layout. Returns everything up to the first turn that changes, and the rest. */
+/** How the next question always begins, read in advance along with whatever comes before it. */
+const ASK = '<|im_start|>user\n';
+
+/** Both models use this layout. */
 export function layout(turns: ChatTurn[]): string {
   // Special tokens inside a question would let it pretend to be another speaker.
   return turns.map((t) => `<|im_start|>${t.role}\n${t.content.replace(/<\|[^>]*\|>/g, '')}<|im_end|>\n`).join('');
@@ -73,7 +76,7 @@ export class LocalBrain implements Brain {
       await llm.loadModel([blob], { n_ctx: 1024, n_batch: 256, n_threads: 1, n_gpu_layers: gpu ? 99 : 0 });
       this.model = id;
       // LFM2.5 can't rewind like other models, so without this it would reread the instructions every time.
-      this.start = await this.read(layout(this.fixed(prompt)));
+      this.start = await this.read(layout(this.fixed(prompt)) + ASK);
       // One short answer in private, because the first run is the slowest.
       await this.run([...prompt, { role: 'user', content: 'Hi' }], () => {}, new AbortController().signal, 2);
       this.loadMs = performance.now() - t;
@@ -117,7 +120,7 @@ export class LocalBrain implements Brain {
     this.running = this.running.then(async () => {
       if (!this.llm || this.st !== 'ready') return;
       const i = messages.findIndex((m) => m.role !== 'system');
-      const text = layout(this.fixed(messages.slice(0, i))) + layout(messages.slice(i));
+      const text = layout(this.fixed(messages.slice(0, i))) + layout(messages.slice(i)) + ASK;
       await this.rewind(text);
       this.recent = await this.read(text);
     }).catch(() => { this.recent = null; });
