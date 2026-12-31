@@ -102,7 +102,7 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
   return { ctx, page, problems };
 }
 const text = (page, id) => page.locator(id).textContent();
-const engine = (page) => page.waitForFunction(() => globalThis.nova?.ears.engineReady, null, { timeout: 60_000 });
+const engine = (page) => page.waitForFunction(() => globalThis.nova?.ears.engineReady, null, { timeout: 45_000 });
 const brain = (page) => page.waitForFunction(() => globalThis.nova?.brain.state() === 'ready', null, { timeout: 60_000 });
 async function ask(page, q) {
   const n = await page.evaluate(() => globalThis.nova.latencies.length);
@@ -232,10 +232,10 @@ const parts = {
   // Needs `npx playwright-core install --with-deps webkit`, so it only runs when asked for by name.
   async safari() {
     const { ctx, page, problems } = await open(profile);
+    await install(page);
     await page.goto(`${URL0}?test`);
-    await page.screenshot({ path: join(shots, 'safari-setup.png') });
-    await engine(page);
-    await brain(page);
+    const state = () => page.evaluate(async () => { const n = globalThis.nova; return { setup: n.settings.get().setupDone, speech: await n.models.installed('speech'), info: n.speechInfo, error: n.speechError, brain: n.brain.state(), brainError: n.brain.error, agent: navigator.userAgent, heap: typeof SharedArrayBuffer }; });
+    for (const ready of [engine, brain]) await ready(page).catch(async (e) => { console.log('      stuck', JSON.stringify(await state()), problems.join(' | ').slice(0, 1500)); throw e; });
     console.log('      loading', JSON.stringify(await page.evaluate(() => ({ s: globalThis.nova.speechInfo, b: globalThis.nova.brain.loadMs, model: globalThis.nova.brain.model }))));
     const time = await ask(page, 'what time is it');
     const chat = await ask(page, 'why do cats purr?');
@@ -308,19 +308,22 @@ const parts = {
 };
 
 /** Lets each part run on its own, without going through setup by hand. */
-async function prepare() {
-  const { ctx, page } = await open(profile);
+async function install(page) {
   await page.goto(`${URL0}?test`);
   await page.evaluate(async () => {
     const { models, settings } = globalThis.nova;
     for (const g of ['speech', (await models.group('lfm')) ? 'lfm' : 'smol']) await models.install(g, () => {});
     settings.set({ setupDone: true, cityLabel: 'Toronto', latitude: 43.7, longitude: -79.42, timeZone: 'America/Toronto' });
   });
+}
+async function prepare() {
+  const { ctx, page } = await open(profile);
+  await install(page);
   await ctx.close();
 }
 
 try {
-  if (only && !only.split(',').includes('setup')) await prepare();
+  if (only && !safari && !only.split(',').includes('setup')) await prepare();
   for (const [name, run] of Object.entries(parts)) if (only ? only.split(',').includes(name) : name !== 'safari') await run().catch((e) => check(`${name} finished`, false, e.message.split('\n').slice(0, 6).join(' ')));
   const allowed = ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'api.todoist.com', 'gmail.googleapis.com', 'accounts.google.com'];
   check('Only the listed services were contacted', [...state.hosts].every((x) => allowed.includes(x)), [...state.hosts].join(', '));
