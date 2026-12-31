@@ -283,7 +283,9 @@ export function route(raw: string, wakePhrase = 'Hey Nova', fromVoice = false): 
     return { intent: { type: 'get_weather', when, aspect }, complete: when === 'tomorrow' || /\b(?:today|tonight|now|right now|outside)\b/.test(t) };
   }
 
-  if (/\bwhat(?:'s| is)? (?:the )?(?:current )?time(?: is it| right now| now)?$/.test(t) || /^(?:do you (?:know|have) the time|(?:what )?time is it|same as it|time is it|time)$/.test(t) || /\bwhat time (?:is it|it is)\b/.test(t) || /^tell me the time$/.test(t)) return done({ type: 'get_time' });
+  // Could be the start of "what time is my interview", so wait for the full pause.
+  if (/^what time(?: is)?$/.test(t)) return open({ type: 'get_time' });
+  if (/\bwhat(?:'s| is)? (?:the )?(?:current )?time(?: is it| right now| now)?$/.test(t) || /^(?:do you (?:know|have) the time|(?:what )?time is it|same as it|time is it|time|what time's it)$/.test(t) || /\bwhat time (?:is it|it is)\b/.test(t) || /^tell me the time$/.test(t)) return done({ type: 'get_time' });
   if (/\b(?:what(?:'s| is)? (?:the |today's )?(?:date|day)(?: is it| today| is today)?|what day is it|what's today|today's date)\b/.test(t)) return done({ type: 'get_date' });
 
   const conv = parseConversion(t);

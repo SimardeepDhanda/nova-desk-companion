@@ -54,6 +54,8 @@ export class App {
   private endMood: Mood = 'idle';
   private expectReply = false;
   private micResting = false;
+  private speechMissing = false;
+  private sounding: { entry: Latency; since: number } | null = null;
   private measuring: { what: string; since: number; voice: boolean } | null = null;
   private sleepTimer: ReturnType<typeof setTimeout> | undefined;
   private captionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,12 +73,20 @@ export class App {
           this.audioSession('playback');
         }
       },
+      onAudible: () => {
+        if (this.sounding) this.sounding.entry.ms = Math.round(performance.now() - this.sounding.since);
+        this.sounding = null;
+      },
       onSentence: (t) => this.caption(t),
       onWord: (n) => this.character.word(n),
       onEnd: () => this.finishedTalking(),
     });
     this.ears = new Ears(this.base, { onWorker: (m) => this.heard(m), onMic: (s, d) => this.micChanged(s, d) });
     this.timers = new TimerBox((t, late) => {
+      if (this.listening) {
+        this.listening = false;
+        this.drawMic();
+      }
       this.wakeUp();
       chime();
       this.character.react('happy', 2500);
@@ -129,7 +139,8 @@ export class App {
   // ---- setup of parts -------------------------------------------------
 
   async startSpeech(): Promise<void> {
-    if (!(await this.models.installed('speech'))) return this.refreshStatus();
+    this.speechMissing = !(await this.models.installed('speech'));
+    if (this.speechMissing) return this.refreshStatus();
     const s = this.settings.get();
     this.speechError = '';
     this.guard.begin('speech');
@@ -167,8 +178,9 @@ export class App {
   async startEverything(): Promise<void> {
     const crashed = this.guard.crashedDuring;
     if (crashed?.startsWith('brain:lfm') && this.settings.get().brain !== 'smol') {
-      this.settings.set({ brain: (await this.models.installed('smol')) ? 'smol' : 'off' });
-      this.caption('The bigger thinking model closed the app last time, so I switched to a lighter one.');
+      const lighter = await this.models.installed('smol');
+      this.settings.set({ brain: lighter ? 'smol' : 'off' });
+      this.caption(`The bigger thinking model closed the app last time, so ${lighter ? 'I switched to a lighter one' : 'chat is off for now. Settings has a lighter one to download'}.`);
     } else if (crashed?.startsWith('brain:')) {
       this.settings.set({ brain: 'off', accelerator: 'cpu' });
       this.caption('Loading the thinking model closed the app last time, so chat is off for now. You can turn it on in Settings.');
@@ -379,7 +391,9 @@ export class App {
     const m = this.measuring;
     if (!m) return;
     this.measuring = null;
-    this.latencies.push({ what: m.what, ms: Math.round(performance.now() - m.since), filler, voice: m.voice });
+    const entry = { what: m.what, ms: Math.round(performance.now() - m.since), filler, voice: m.voice };
+    this.latencies.push(entry);
+    this.sounding = { entry, since: m.since }; // Corrected when the phone's voice really starts.
     if (this.latencies.length > 50) this.latencies.shift();
   }
 
@@ -464,6 +478,7 @@ export class App {
 
   private async visibility(): Promise<void> {
     if (document.hidden) {
+      this.guard.end(); // Leaving while something loads is not a crash.
       this.character.stop();
       this.assistant.cancel();
       this.mouth.stop();
@@ -606,6 +621,7 @@ export class App {
     if (this.micResting) return void (el.hidden = true);
     if (this.muted) return show('Microphone off. Tap to turn on', () => void this.setMuted(false), true);
     if (this.speechError) return show('Hearing isn\'t working. Tap to retry', () => void this.startSpeech(), true);
+    if (this.speechMissing) return show('I can\'t hear yet. Tap to download', () => this.openSettings('hearing'), true);
     if (this.ears.mic === 'blocked') return show('Microphone access is off. Tap for help', () => this.openSettings('help-mic'), true);
     if (this.ears.engineReady && this.ears.mic !== 'live' && this.ears.mic !== 'starting') return show(this.micDetail ? `${this.micDetail}. Tap to resume` : 'Tap to start listening', () => void this.openMic().then(() => this.updateEars()), this.micDetail !== '');
     if (!this.ears.engineReady && this.guardedLoading()) return show('Waking up my ears', () => {});

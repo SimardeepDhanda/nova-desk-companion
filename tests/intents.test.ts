@@ -97,6 +97,12 @@ describe('router', () => {
   ];
   it.each(table)('%s', (text, want) => expect(r(text)).toMatchObject(want));
 
+  it('does not answer "what time" before the sentence is over', () => {
+    expect(route('what time')).toEqual({ intent: { type: 'get_time' }, complete: false });
+    expect(route('what time is')).toEqual({ intent: { type: 'get_time' }, complete: false });
+    expect(route('what time is it').complete).toBe(true);
+  });
+
   it('copes with what the speech model really wrote in testing', () => {
     expect(r('SAME AS IT', true)).toEqual({ type: 'get_time' });
     expect(r('WHAT TASK DO I HAVE TO-DAY', true)).toMatchObject({ type: 'list_tasks', range: 'today' });

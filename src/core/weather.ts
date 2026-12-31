@@ -50,7 +50,7 @@ interface ForecastResponse {
 
 export class Weather {
   private cache: { key: string; data: WeatherData } | null = null;
-  private inflight: Promise<WeatherData> | null = null;
+  private inflight: { key: string; result: Promise<WeatherData> } | null = null;
 
   constructor(
     private fetcher: Fetcher = (u, i) => fetch(u, i),
@@ -81,14 +81,14 @@ export class Weather {
     const key = this.key(lat, lon, units);
     const cached = this.peek(lat, lon, units);
     if (cached && this.isFresh(cached)) return cached;
-    if (this.inflight) return this.inflight;
+    if (this.inflight?.key === key) return this.inflight.result;
     const q = new URLSearchParams({
       latitude: String(lat), longitude: String(lon), timezone: 'auto', forecast_days: '3',
       current: 'temperature_2m,apparent_temperature,weather_code,wind_speed_10m',
       daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max',
       ...(units === 'fahrenheit' ? { temperature_unit: 'fahrenheit', wind_speed_unit: 'mph' } : {}),
     });
-    this.inflight = requestJson<ForecastResponse>(this.fetcher, `https://api.open-meteo.com/v1/forecast?${q}`, {}, 5000)
+    const result = requestJson<ForecastResponse>(this.fetcher, `https://api.open-meteo.com/v1/forecast?${q}`, {}, 5000)
       .then((r) => {
         const data: WeatherData = {
           fetchedAt: this.now(),
@@ -108,9 +108,10 @@ export class Weather {
         return data;
       })
       .finally(() => {
-        this.inflight = null;
+        if (this.inflight?.result === result) this.inflight = null;
       });
-    return this.inflight;
+    this.inflight = { key, result };
+    return result;
   }
 
   async findCity(name: string): Promise<Place[]> {

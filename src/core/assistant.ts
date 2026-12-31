@@ -16,6 +16,8 @@ export interface ChatTurn { role: 'system' | 'user' | 'assistant'; content: stri
 export interface Brain {
   state(): 'off' | 'missing' | 'loading' | 'ready' | 'error';
   generate(messages: ChatTurn[], onText: (piece: string) => void, signal: AbortSignal): Promise<void>;
+  /** Optional: gets ready for a follow-up while nothing else is happening. */
+  prepare?(messages: ChatTurn[]): void;
 }
 
 export interface Stage {
@@ -419,6 +421,7 @@ export class Assistant {
     }
     // One earlier exchange is enough for "why?" and keeps replies quick.
     this.history = [{ role: 'user', content: capitalize(text) }, { role: 'assistant', content: said.join(' ') }];
+    this.sv.brain.prepare?.([{ role: 'system', content: systemPrompt(s) }, ...this.history]);
   }
 
   private explain(e: unknown): Reply {

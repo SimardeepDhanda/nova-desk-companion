@@ -237,6 +237,7 @@ export class Panels {
       this.modelRow('smol', 'SmolLM2, 135M', 'Smaller and simpler. A lighter backup.', () => void app.startBrain()),
       this.select('brain', 'Use', [['auto', 'Best one downloaded'], ['lfm', 'LFM2.5'], ['smol', 'SmolLM2'], ['off', 'Off']], 'Time, weather, timers, tasks and email never need this.'),
       this.select('accelerator', 'Run on', [['cpu', 'Main processor'], ['gpu', 'Graphics processor']], 'Run the speed test with each one and keep the faster.'),
+      h('span', { id: 'sec-hearing' }),
       this.modelRow('speech', 'Hearing', 'Wake phrase and speech recognition.', () => void app.startSpeech()),
 
       h('h2', { id: 'sec-test' }, 'Speed test and checks'), h('div', { class: 'actions' }, testBtn, testNote), report,
@@ -248,7 +249,7 @@ export class Panels {
       h('h2', { id: 'sec-demo' }, 'Try without accounts'), this.toggle('demo', 'Demo mode', 'Uses made-up tasks and email, always labelled as samples. Your accounts are not touched.'),
 
       h('h2', {}, 'Privacy'),
-      h('p', {}, 'Your voice, questions, tasks and email are never sent to an AI service. Listening and thinking happen on this phone. The internet is used only for: Open-Meteo (your city\'s location), Todoist (your tasks), Google (your email searches), and this app\'s own site (updates).'),
+      h('p', {}, 'Your voice, questions, tasks and email are never sent to an AI service. Listening and thinking happen on this phone. The internet is used only for: Open-Meteo (your city\'s position), Todoist (your tasks), Google (your email searches), and this app\'s own site (updates).'),
       h('div', { class: 'actions' }, h('button', { type: 'button', class: 'plain danger', onClick: async () => {
         app.ears.closeMic();
         app.ears.stopEngine();
@@ -257,6 +258,7 @@ export class Panels {
         app.google.set(null);
         localStorage.clear();
         sessionStorage.clear();
+        await Promise.all((await navigator.serviceWorker?.getRegistrations() ?? []).map((r) => r.unregister()));
         await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
         location.reload();
       } }, 'Erase everything on this phone')),

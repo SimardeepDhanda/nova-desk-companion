@@ -20,6 +20,8 @@ You need an iPhone 11 or newer on **iOS 26 or later**, and about 1 GB free. Inst
 8. For a nicer voice, download one marked Enhanced or Premium in iPhone Settings > Accessibility, under the spoken content or read and speak voices. Then pick it in Nova's settings.
 9. In Nova's settings, tap **Run speed test**. It shows whether replies start within 3 seconds on your phone.
 
+After that, tap Nova once each time you open the app. iPhones only turn on the microphone and sound after a tap.
+
 Then go through the [iPhone checklist](docs/IPHONE_CHECKLIST.md).
 
 ## Publish the site

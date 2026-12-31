@@ -5,6 +5,7 @@ import type { SherpaModule } from './vendor/sherpa-wasm';
 import { hotwords, vocabFile, wakeKeywords, type Sensitivity } from './words';
 
 export const RATE = 16000;
+const TAIL = 4800;
 const WINDOW = 512; // 32 ms, the size the voice detector works in
 const MS = (WINDOW / RATE) * 1000;
 
@@ -165,7 +166,10 @@ export class SpeechEngine {
     const t = this.clock();
     const s = this.asr.createStream();
     try {
-      s.acceptWaveform(RATE, samples);
+      // A little silence after the last word stops the model from dropping it.
+      const padded = new Float32Array(samples.length + TAIL);
+      padded.set(samples);
+      s.acceptWaveform(RATE, padded);
       this.asr.decode(s);
       return { text: this.asr.getResult(s).text.trim(), ms: this.clock() - t };
     } finally {

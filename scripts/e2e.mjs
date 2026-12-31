@@ -102,7 +102,8 @@ async function ask(page, q) {
   const said = await text(page, '#nova');
   await page.waitForFunction(() => !globalThis.nova.mouth.speaking() && !globalThis.nova.assistant.busy(), null, { timeout: 40_000 });
   const l = await page.evaluate(() => globalThis.nova.latencies.at(-1));
-  return { said, last: await text(page, '#nova'), ms: l.ms, filler: l.filler };
+  const read = await page.evaluate(() => globalThis.nova.brain.lastStats);
+  return { read, said, last: await text(page, '#nova'), ms: l.ms, filler: l.filler };
 }
 
 const profile = mkdtempSync(join(tmpdir(), 'nova-e2e-'));
@@ -126,12 +127,12 @@ const parts = {
     console.log('      loading', JSON.stringify(info));
 
     const typed = {};
-    for (const q of ['what time is it', "what's the weather tomorrow", 'start a 25 minute timer', 'how much time is left', 'what tasks do I have today', 'who emailed me', 'stop the timer', 'why do cats purr?', 'dance']) {
+    for (const q of ['what time is it', "what's the weather tomorrow", 'start a 25 minute timer', 'how much time is left', 'what tasks do I have today', 'who emailed me', 'stop the timer', 'why do cats purr?', 'how do planes fly?', 'dance']) {
       typed[q] = await ask(page, q);
-      console.log(`      ${typed[q].ms} ms  ${q} -> ${typed[q].said}${typed[q].last !== typed[q].said ? ` ... ${typed[q].last}` : ''}`);
+      console.log(`      ${typed[q].ms} ms  ${q} -> ${typed[q].said}${typed[q].last !== typed[q].said ? ` ... ${typed[q].last}` : ''}${/\?$/.test(q) ? ` ${JSON.stringify(typed[q].read)}` : ''}`);
       if (/weather|25/.test(q)) await page.screenshot({ path: join(shots, `card-${q.replace(/\W+/g, '-')}.png`) });
     }
-    check('Built-in commands answer in under 300 ms', Object.entries(typed).filter(([q]) => !/cats/.test(q)).every(([, r]) => r.ms < 300));
+    check('Built-in commands answer in under 300 ms', Object.entries(typed).filter(([q]) => !/\?$/.test(q)).every(([, r]) => r.ms < 300));
     check('Chat starts within 3 seconds', typed['why do cats purr?'].ms <= 3000, `${typed['why do cats purr?'].ms} ms`);
     check('Tasks and email ask to connect when not set up', /connect|settings/i.test(typed['what tasks do I have today'].said) && /connect|settings/i.test(typed['who emailed me'].said));
 

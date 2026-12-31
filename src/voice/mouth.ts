@@ -15,6 +15,8 @@ export function rankVoices<T extends { name: string; lang: string; localService:
 
 export interface MouthEvents {
   onStart(): void;
+  /** The phone has really begun making sound, or the caption is up when there is no sound. */
+  onAudible(): void;
   onSentence(text: string): void;
   onWord(length: number): void;
   onEnd(): void;
@@ -96,6 +98,7 @@ export class Mouth {
     const voice = this.voices.find((v) => v.voiceURI === this.voiceURI) ?? this.voices[0];
     if (this.silent || !this.synth || !voice) {
       // Captions only. Keep the mouth moving for about as long as it takes to read.
+      this.ev.onAudible();
       this.fakeWords(words, readingMs, mine);
       this.watchdog = setTimeout(go, readingMs);
       return;
@@ -107,6 +110,7 @@ export class Mouth {
     u.pitch = 1.15;
     let heardWord = false;
     u.onstart = () => {
+      if (mine === this.generation) this.ev.onAudible();
       setTimeout(() => { if (!heardWord && mine === this.generation) this.fakeWords(words, readingMs - 300, mine); }, 350);
     };
     u.onboundary = (e) => {

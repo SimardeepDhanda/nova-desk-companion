@@ -33,8 +33,11 @@ jobs:
         env:
           VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
       - run: npm run e2e
+      # Safari's engine, the closest thing to an iPhone that a server can run.
       - run: npx playwright-core install --with-deps webkit
+        if: ${{ !cancelled() }}
       - run: npm run e2e -- safari
+        if: ${{ !cancelled() }}
       - uses: actions/upload-pages-artifact@v5
         if: ${{ !github.event.repository.private }}
         with:

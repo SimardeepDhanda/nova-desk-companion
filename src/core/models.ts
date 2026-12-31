@@ -20,15 +20,14 @@ export class ModelStore {
     const url = this.url('manifest.json');
     const cache = await caches.open(CACHE);
     try {
-      const res = await fetch(url, { cache: 'no-cache' });
+      // A weak connection must not hold up the start when the files are already here.
+      const old = await cache.match(url);
+      const res = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(old ? 2500 : 20_000) });
       if (!res.ok || !(res.headers.get('content-type') ?? '').includes('json')) throw new Error(String(res.status));
       const m = (await res.clone().json()) as Manifest;
-      const old = await cache.match(url);
-      const usable = old ? ((await old.json()) as Manifest) : null;
-      // Keep using the installed set until its replacement has been downloaded by choice.
       await cache.put(url, res);
       this.manifest = m;
-      if (usable) await this.prune(m);
+      if (old) await this.prune(m);
     } catch {
       const c = await cache.match(url);
       this.manifest = c ? ((await c.json()) as Manifest) : null;
