@@ -17,7 +17,7 @@ You need an iPhone 11 or newer with about 1 GB free. Nova is tested in the Safar
 5. Tap **Download** and stay on Wi-Fi. It happens once.
 6. Allow the microphone, then choose your city.
 7. In iPhone Settings, set Display & Brightness > Auto-Lock to **Never** (required before iOS 18.4, where Home Screen apps can't keep the screen on themselves), and turn off Low Power Mode. Keep the phone on its charger.
-8. Nova has her own robot voice, made on the phone. To try another, open Settings > Listening and voice > Voice. Each one plays a sample.
+8. Nova has her own voice, made on the phone. To try another, open Settings > Listening and voice > Voice. Each one plays a sample.
 9. In Nova's settings, tap **Run speed test**. It shows whether replies start within 3 seconds on your phone.
 
 After that, tap Nova once each time you open the app. iPhones only turn on the microphone and sound after a tap.
@@ -88,7 +88,7 @@ Things to know:
 |---|---|
 | Wake phrase and speech | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) in WebAssembly, 82 MB of models (Apache-2.0) |
 | Thinking | [LFM2.5 230M](https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF) with [wllama](https://github.com/ngxson/wllama), about 150 MB. Backup: SmolLM2 135M, 98 MB (Apache-2.0) |
-| Voice | [KittenTTS Micro](https://github.com/KittenML/KittenTTS) 0.8 with sherpa-onnx, 49 MB (Apache-2.0), then a small robot effect of her own (`src/voice/robot.ts`). Pronunciations come from the k2-fsa word list, built on CMUdict (BSD). If it is missing, she borrows an on-device iPhone voice. Network voices are never used |
+| Voice | [KittenTTS Micro](https://github.com/KittenML/KittenTTS) 0.8 with sherpa-onnx, 49 MB (Apache-2.0), made lower, or more robotic if you like, by `src/voice/robot.ts`. Pronunciations come from the k2-fsa word list, built on CMUdict (BSD). If it is missing, she borrows an on-device iPhone voice. Network voices are never used |
 | Weather | [Open-Meteo](https://open-meteo.com), free, no account |
 
 LFM2.5 is free for personal use under the LFM Open License, which has a revenue limit for companies.

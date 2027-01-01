@@ -4,8 +4,9 @@ import type { Mood } from '../core/types';
 import type { Robot } from './robot';
 
 export interface NovaVoice { id: string; speaker: number; name: string; pitch: number; speed: number; robot?: Robot }
-/** Nova's voices. All are made on the phone for free. The robots start from a lively human voice and keep its expression. */
+/** Nova's voices. All are made on the phone for free. They start from a lively human voice, made lower, and the robots add steps, metal and buzz. */
 export const VOICES: readonly [NovaVoice, ...NovaVoice[]] = [
+  { id: 'nova', speaker: 7, name: 'Cute, no robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 0, life: 1.1, metal: 0, tube: 2.2, buzz: 0, buzzHz: 70 } },
   { id: 'chip-b', speaker: 7, name: 'Cute little robot, soft', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 0.5, life: 1.15, metal: 0.2, tube: 2.2, buzz: 0.03, buzzHz: 70 } },
   { id: 'chip-a', speaker: 7, name: 'Cute little robot, clearer robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 1, life: 1.15, metal: 0.35, tube: 2.2, buzz: 0.07, buzzHz: 70 } },
   { id: 'chip-c', speaker: 7, name: 'Cute little robot, barely robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 0, life: 1.1, metal: 0.1, tube: 2.2, buzz: 0, buzzHz: 70 } },

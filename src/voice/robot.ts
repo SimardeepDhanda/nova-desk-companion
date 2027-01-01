@@ -1,7 +1,8 @@
 /**
  * Turns a clear human voice into a robot with feelings, the kind from a TV show. The rise and fall of the
  * speech stays, because that carries the personality. What changes is how high it is, how it moves from note
- * to note (in steps, like a machine choosing them) and a light ring of metal around it.
+ * to note (in steps, like a machine choosing them) and a light ring of metal around it. With no steps, metal
+ * or buzz, all that is left is the same person with a lower voice.
  */
 export interface Robot {
   /** Middle of the voice in hertz, as heard. A child is near 300, a woman 200, a man 110. */
@@ -50,7 +51,12 @@ export function pitchOf(x: Float32Array, rate: number, low = 80, high = 480): Fl
     }
     if (best < 0.55) continue;
     // The shortest wave that fits nearly as well as the best one, or it would come out an octave low.
-    for (let lag = from + 1; lag < to; lag++) if (corr[lag]! > best * 0.9 && corr[lag]! >= corr[lag - 1]! && corr[lag]! >= corr[lag + 1]!) { out[f] = r / lag; break; }
+    for (let lag = from + 1; lag < to; lag++) if (corr[lag]! > best * 0.9 && corr[lag]! >= corr[lag - 1]! && corr[lag]! >= corr[lag + 1]!) {
+      // The true length lies between two samples. Without this the pitch moves in tiny steps.
+      const bend = corr[lag - 1]! - 2 * corr[lag]! + corr[lag + 1]!;
+      out[f] = r / (lag + (bend ? (0.5 * (corr[lag - 1]! - corr[lag + 1]!)) / bend : 0));
+      break;
+    }
   }
   return out.map((_, i) => {
     const near = [out[i - 2], out[i - 1], out[i], out[i + 1], out[i + 2]].map((v) => v ?? 0).sort((p, q) => p - q);
@@ -63,6 +69,17 @@ export function robot(x: Float32Array, rate: number, by: Robot, played = 1): Flo
   const f0 = pitchOf(x, rate);
   const hop = Math.round(rate / 2 * 0.005) * 2;
   const at = (i: number) => f0[Math.min(f0.length - 1, Math.round(i / hop))] ?? 0;
+  /** The pitch at any moment, averaged over its 25 ms, so that it glides. */
+  const glide = (i: number) => {
+    let sum = 0;
+    let all = 0;
+    for (let f = Math.ceil(i / hop - 3); f <= i / hop + 3; f++) {
+      const v = f0[f] ?? 0;
+      const w = 3 - Math.abs(f - i / hop);
+      if (v > 0 && w > 0) { sum += v * w; all += w; }
+    }
+    return all ? sum / all : 0;
+  };
   const tones = [...f0].filter((v) => v > 0).sort((a, b) => a - b);
   const mid = tones[tones.length >> 1] ?? 200;
 
@@ -75,7 +92,17 @@ export function robot(x: Float32Array, rate: number, by: Robot, played = 1): Flo
     if (hz) {
       const before = marks.at(-1);
       const reach = Math.round(size * (before?.hz ? 0.2 : 0.5));
-      for (let j = Math.max(0, i - reach); j < Math.min(x.length, i + reach); j++) if (x[j]! > x[peak]!) peak = j;
+      if (before?.hz) {
+        // Each wave is lined up with the one before by its shape. Going by the loudest point alone sounds rough.
+        let best = -Infinity;
+        for (let j = Math.max(0, i - reach); j < Math.min(x.length, i + reach); j++) {
+          let same = 0;
+          let power = 1e-9;
+          for (let n = -size >> 1; n < size >> 1; n += 2) { const v = x[j + n] ?? 0; same += v * (x[before.at + n] ?? 0); power += v * v; }
+          const fit = same / Math.sqrt(power);
+          if (fit > best) { best = fit; peak = j; }
+        }
+      } else for (let j = Math.max(0, i - reach); j < Math.min(x.length, i + reach); j++) if (x[j]! > x[peak]!) peak = j;
     }
     marks.push({ at: peak, size, hz });
     i = Math.max(peak + size, i + (size >> 1));
@@ -92,7 +119,7 @@ export function robot(x: Float32Array, rate: number, by: Robot, played = 1): Flo
       if (to >= 0 && to < out.length) out[to]! += (x[m.at + j] ?? 0) * (0.5 + 0.5 * Math.cos((Math.PI * j) / m.size));
     }
     if (m.hz) {
-      let semis = 12 * Math.log2(m.hz / mid) * by.life;
+      let semis = 12 * Math.log2((glide(t) || m.hz) / mid) * by.life;
       // It stays on a note until the voice has clearly moved to another, so it does not flutter between two.
       if (by.step) { if (Math.abs(semis - note) > by.step * 0.65) note = Math.round(semis / by.step) * by.step; semis = note; }
       t += rate / ((by.hz / played) * 2 ** (semis / 12));
