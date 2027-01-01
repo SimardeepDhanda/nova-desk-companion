@@ -101,7 +101,8 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
     // do not, so here the downloaded files are read from the test server again. Everything else is the real thing.
     const stand = `{const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u).then((r)=>r.ok?r:undefined),put:async()=>{},delete:async()=>true,
       keys:async()=>{const b=new URL('/nova/models/',location.origin);const m=await(await fetch(new URL('manifest.json',b))).json();return Object.values(m.groups).flatMap((g)=>g.files.flatMap((f)=>f.parts.map((p)=>({url:new URL(p.path,b).toString()}))))}}}`;
-    await ctx.addInitScript(stand);
+    // Nova's offline copies would reach the workers without this stand-in, so they stay off here.
+    await ctx.addInitScript(`${stand};if(navigator.serviceWorker)navigator.serviceWorker.register=()=>new Promise(()=>{});`);
     await ctx.route(/(?:voice|tts)\.worker.*\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: `${stand};${await r.text()}` }); });
   }
   const page = ctx.pages()[0] ?? (await ctx.newPage());
@@ -120,6 +121,8 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
 const text = (page, id) => page.locator(id).textContent();
 const engine = (page) => page.waitForFunction(() => globalThis.nova?.ears.engineReady, null, { timeout: 45_000 });
 const brain = (page) => page.waitForFunction(() => globalThis.nova?.brain.state() === 'ready', null, { timeout: 60_000 });
+// Right after opening she spends a while preparing her standby lines. Normal use starts after that.
+const settled = (page) => page.evaluate(() => globalThis.nova.voice.idle());
 async function ask(page, q) {
   const n = await page.evaluate(() => globalThis.nova.latencies.length);
   if (!(await page.locator('#composer').isVisible())) await page.click('#btn-type');
@@ -222,6 +225,7 @@ const parts = {
       await page.goto(`${URL0}?test`);
       await engine(page);
       await brain(page);
+      await settled(page);
       await page.evaluate(() => { globalThis.spoke = 0; const m = globalThis.nova.mouth; const p = m.play; m.play = function (...a) { globalThis.spoke++; return p.apply(this, a); }; });
       await page.evaluate(() => { globalThis.moods = []; new MutationObserver(() => globalThis.moods.push(document.querySelector('#character svg').dataset.mood)).observe(document.querySelector('#character svg'), { attributes: true, attributeFilter: ['data-mood'] }); });
       await page.click('#btn-mic');
@@ -363,12 +367,14 @@ const parts = {
     for (const ready of [engine, brain]) await ready(page).catch(async (e) => { console.log('      stuck', JSON.stringify(await state()), problems.join(' | ').slice(0, 1500)); throw e; });
     console.log('      loading', JSON.stringify(await page.evaluate(() => ({ s: globalThis.nova.speechInfo, v: globalThis.nova.voice.info, b: globalThis.nova.brain.loadMs, model: globalThis.nova.brain.model }))));
     await page.evaluate(() => { globalThis.played = []; const m = globalThis.nova.mouth; const p = m.play; m.play = function (out, clip, ...r) { globalThis.played.push(`${out.state} ${(clip.samples.length / clip.rate).toFixed(1)}s`); return p.call(this, out, clip, ...r); }; });
+    const early = await ask(page, 'why is the sky blue?');
+    await settled(page);
     const time = await ask(page, 'what time is it');
     const chat = await ask(page, 'why do cats purr?');
     const task = await ask(page, 'what tasks do I have today');
     check('Safari engine: no blocked scripts or page errors', problems.length === 0, problems.join(' | ').slice(0, 800));
     await page.screenshot({ path: join(shots, 'safari-home.png') });
-    check('Safari engine: commands and chat', /\d:\d\d/.test(time.said) && chat.ms <= 3000 && /connect/i.test(task.said), `${chat.ms} ms ${chat.said}`);
+    check('Safari engine: commands and chat', /\d:\d\d/.test(time.said) && Math.max(chat.ms, early.ms) <= 3000 && /connect/i.test(task.said), `sound after ${time.ms} ms for the time, ${chat.ms} ms for chat, ${early.ms} ms for chat right after opening; ${chat.said}`);
     const played = await page.evaluate(() => globalThis.played);
     check('Safari engine: speaks in her own voice', (await page.evaluate(() => globalThis.nova.mouth.ownReady())) && played.length >= 3, `${played.join(', ') || 'nothing played'} ${JSON.stringify(await state())}`);
     await page.click('#btn-settings');

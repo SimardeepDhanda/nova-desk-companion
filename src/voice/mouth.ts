@@ -57,7 +57,7 @@ export class Mouth {
   silent = false;
   personality: Settings['personality'] = 'cheerful';
 
-  constructor(private ev: MouthEvents, private own: Pick<OwnVoice, 'state' | 'line' | 'rehearse'> | null = null, private synth: SpeechSynthesis | undefined = globalThis.speechSynthesis) {
+  constructor(private ev: MouthEvents, private own: Pick<OwnVoice, 'state' | 'line' | 'rehearse'> & Partial<Pick<OwnVoice, 'opening'>> | null = null, private synth: SpeechSynthesis | undefined = globalThis.speechSynthesis) {
     const load = () => { this.voices = rankVoices(this.synth?.getVoices() ?? []); };
     load();
     this.synth?.addEventListener?.('voiceschanged', load);
@@ -102,7 +102,7 @@ export class Mouth {
   }
 
   say(text: string, { caption = text, mood, by = Infinity }: SayOptions = {}): void {
-    const parts = this.ownReady() && !this.silent ? pieces(text) : [text];
+    const parts = this.ownReady() && !this.silent ? pieces(text, this.own?.opening?.()) : [text];
     parts.forEach((t, i) => {
       const how = delivery(t, mood, this.personality);
       this.queue.push({ text: t, caption, how, wanted: this.ask(t, how), by: i ? Infinity : by });

@@ -40,21 +40,22 @@ export function delivery(text: string, mood: Mood | undefined, personality: Sett
   return { pitch, speed, pause, wobble: 1 + (chance() - 0.5) * 0.025 * lift };
 }
 
-/** Cuts a long reply into pieces. The first is short, so she can start talking while the rest is made. */
-export function pieces(text: string, long = 110): string[] {
+/** Cuts a long reply into pieces. The first is short, so she can start talking while the rest is made. `first` is how short. */
+export function pieces(text: string, first = 48, long = 110): string[] {
   const out: string[] = [];
   const { done, rest: tail } = takeSentences(`${text.trim()} `);
   for (const s of [...done, tail]) {
     let rest = s.trim();
     while (rest) {
-      const limit = out.length ? long : 48;
+      // The second has to be made while the short first one plays.
+      const limit = out.length === 0 ? first : out.length === 1 && first < 40 ? 60 : long;
       let cut = -1;
       if (rest.length > limit) {
-        const from = out.length ? 50 : 14;
+        const from = out.length ? Math.min(50, limit - 20) : 12;
         for (const m of rest.matchAll(/[,;:](?=\s)/g)) if (m.index >= from && rest.length - m.index > 12 && (cut < 0 || m.index < limit)) cut = m.index + 1;
         // No comma near enough: stop where a speaker would take a breath anyway.
         if (!out.length && (cut < 0 || cut > limit)) {
-          for (const m of rest.matchAll(/\s(?=(?:and|but|because|so|that|which|who|when|where|while|if|with|from|for|to|of|in|on|at|by|into|until|like|than|called)\s)/gi)) if (m.index >= 16 && m.index <= limit && rest.length - m.index > 12) cut = m.index;
+          for (const m of rest.matchAll(/\s(?=(?:and|but|because|so|that|which|who|when|where|while|if|with|from|for|to|of|in|on|at|by|into|until|like|than|called|can|could|will|would|may|might|is|are|was|were|has|have|had)\s)/gi)) if (m.index >= 16 && m.index <= limit && rest.length - m.index > 12) cut = m.index;
         }
       }
       out.push((cut < 0 ? rest : rest.slice(0, cut)).trim());

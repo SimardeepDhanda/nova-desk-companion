@@ -7,7 +7,7 @@ engine or the recogniser. Nova needs both in one file, plus the voice detector a
 1. Install emsdk 4.0.23 and run `source emsdk_env.sh`.
 2. Clone sherpa-onnx at the commit above and run `git apply nova.patch`.
 3. Copy `build-nova.sh` into the clone and run it.
-4. From `build-nova/install/bin/wasm`, copy the `.wasm` file to `sherpa.wasm`, and the `.js` file to `sherpa-wasm.js` with
+4. From `build-nova-tts/install/bin/wasm`, copy the `.wasm` file to `sherpa.wasm`, and the `.js` file to `sherpa-wasm.js` with
    `export default SherpaOnnx;` at the end. `sherpa-api.js` joins the project's own small JavaScript helpers for the
    keyword spotter, offline recogniser, voice detector and speech output, and exports them. From the last one, the
    language lookup, `save` and the default model settings are left out.

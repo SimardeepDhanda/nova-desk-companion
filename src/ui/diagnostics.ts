@@ -1,7 +1,7 @@
 import type { App } from './app';
 import type { ChatTurn } from '../core/assistant';
 import { systemPrompt } from '../core/persona';
-import { ownVoice } from '../voice/style';
+import { ownVoice, pieces } from '../voice/style';
 import { takeOpening, takeSentences } from '../core/text';
 import { h } from './dom';
 
@@ -82,9 +82,11 @@ export async function testVoice(app: App): Promise<number | null> {
   if (!app.mouth.ownReady()) return null;
   const speaker = ownVoice(app.settings.get().voiceURI)!.speaker;
   const times: number[] = [];
-  for (const word of ['cats', 'boats', 'planes']) {
+  await app.voice.idle();
+  for (const word of ['cats', 'boats', 'planes', 'birds', 'clouds']) {
+    const text = pieces(`The little ${word} number ${++lines} go up and down because of the wind that blows all day.`, app.voice.opening())[0]!;
     const t = performance.now();
-    if (!(await app.voice.line(`The little ${word} go up and down ${++lines} times,`, speaker, 1).clip)) return null;
+    if (!(await app.voice.line(text, speaker, 1).clip)) return null;
     times.push(performance.now() - t);
   }
   return mid(times);

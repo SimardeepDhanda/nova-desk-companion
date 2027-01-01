@@ -98,6 +98,16 @@ export class OwnVoice {
     } };
   }
 
+  /** How many letters her first piece may have. A phone that needs longer to make speech gets a shorter one. */
+  opening(): number {
+    return this.info && this.info.testMs > this.info.testAudioMs * 0.3 ? 30 : 48;
+  }
+
+  /** Resolves when nothing is being made, such as the lines she prepares after opening. */
+  async idle(ms = 60_000): Promise<void> {
+    for (const end = performance.now() + ms; this.asked.size && performance.now() < end;) await new Promise((r) => setTimeout(r, 100));
+  }
+
   /** Makes lines ahead of time that have to come quickly. */
   rehearse(lines: { text: string; speaker: number; speed: number }[]): void {
     if (this.state === 'ready') for (const l of lines) this.line(l.text, l.speaker, l.speed, true);

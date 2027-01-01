@@ -16,27 +16,33 @@ Nothing here has been tested on a real iPhone yet. Tick each item on the phone i
 8. [ ] The app does not close or reload during 30 minutes of normal use.
 9. [ ] In airplane mode, Nova opens, tells the time and chats.
 
+## Her voice
+
+10. [ ] She speaks in her own voice, not the iPhone's, and says every word. If it is the iPhone's voice, copy the speed test report.
+11. [ ] She does not crackle, cut out or pause in the middle of long answers.
+12. [ ] Settings > Listening and voice > Voice > "Hear it" plays each voice. Favourite: ______
+
 ## Listening
 
-10. [ ] The wake phrase works from 1 metre and from 2 metres.
-11. [ ] With music or a video playing, it still works most of the time.
-12. [ ] In one hour of normal talk nearby, Nova wakes by mistake no more than once: ___ times.
-13. [ ] Tapping Nova starts listening. Tapping again while she talks stops her.
-14. [ ] The microphone button turns off the orange dot at the top of the iPhone.
-15. [ ] After a phone call or Siri, one tap at most brings listening back.
-16. [ ] Closing and reopening the app: does the phone ask for the microphone again? Note it: ______
+13. [ ] The wake phrase works from 1 metre and from 2 metres.
+14. [ ] With music or a video playing, it still works most of the time.
+15. [ ] In one hour of normal talk nearby, Nova wakes by mistake no more than once: ___ times.
+16. [ ] Tapping Nova starts listening. Tapping again while she talks stops her.
+17. [ ] The microphone button turns off the orange dot at the top of the iPhone.
+18. [ ] After a phone call or Siri, one tap at most brings listening back.
+19. [ ] Closing and reopening the app: does the phone ask for the microphone again? Note it: ______
 
 ## Everyday use
 
-17. [ ] A 1 minute timer rings with the app open.
-18. [ ] Lock the phone during a timer. When you unlock it, Nova says the timer ended.
-19. [ ] The screen stays on for an hour on the charger, and the phone is not hot.
-20. [ ] The weather matches your city.
+20. [ ] A 1 minute timer rings with the app open.
+21. [ ] Lock the phone during a timer. When you unlock it, Nova says the timer ended.
+22. [ ] The screen stays on for an hour on the charger, and the phone is not hot.
+23. [ ] The weather matches your city.
 
 ## Accounts
 
-21. [ ] Todoist: "what tasks do I have today" matches the Todoist app.
-22. [ ] Todoist: "add a task to test Nova tomorrow" adds one task, on the right day.
-23. [ ] Gmail: sign-in returns to Nova, or the copy and paste route works.
-24. [ ] Gmail: "do I have any unread emails" is right, and Google shows read-only access.
-25. [ ] Settings > Erase everything brings back the first setup screen.
+24. [ ] Todoist: "what tasks do I have today" matches the Todoist app.
+25. [ ] Todoist: "add a task to test Nova tomorrow" adds one task, on the right day.
+26. [ ] Gmail: sign-in returns to Nova, or the copy and paste route works.
+27. [ ] Gmail: "do I have any unread emails" is right, and Google shows read-only access.
+28. [ ] Settings > Erase everything brings back the first setup screen.

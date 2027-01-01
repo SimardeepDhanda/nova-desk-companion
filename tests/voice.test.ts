@@ -167,3 +167,13 @@ describe.runIf(existsSync('public/models/manifest.json'))('the real pronunciatio
     }
   });
 });
+
+describe('a slower phone', () => {
+  it('gets a short first piece, and the words stay the same', () => {
+    for (const t of ['The footprints on the Moon could last for millions of years, because there is no wind to blow them away.', "It'll be cloudy tomorrow, with a high of 2 and a low of -5.", 'Octopuses have three hearts and blue blood.']) {
+      const p = pieces(t, 30);
+      expect(p[0]!.length).toBeLessThanOrEqual(30);
+      expect(p.join(' ')).toBe(t);
+    }
+  });
+});
