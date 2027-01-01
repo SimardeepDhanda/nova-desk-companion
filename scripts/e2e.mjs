@@ -159,6 +159,7 @@ const parts = {
     const info = await page.evaluate(() => ({ s: globalThis.nova.speechInfo, b: globalThis.nova.brain.loadMs }));
     console.log('      loading', JSON.stringify(info));
 
+    await settled(page);
     const typed = {};
     for (const q of ['what time is it', "what's the weather tomorrow", 'start a 25 minute timer', 'how much time is left', 'what tasks do I have today', 'who emailed me', 'stop the timer', 'why do cats purr?', 'how do planes fly?', 'dance']) {
       typed[q] = await ask(page, q);

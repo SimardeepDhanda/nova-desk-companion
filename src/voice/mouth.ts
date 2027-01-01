@@ -93,7 +93,7 @@ export class Mouth {
     // Playing it higher also makes it shorter, so the words are made that much slower.
     const speed = (v.speed * how.speed * this.rate) / (v.pitch * how.pitch);
     // A piece that goes on must not sound like the end of a sentence.
-    return this.own.line(/[.,!?;:]["')\]]*$/.test(text) ? text : `${text},`, v.speaker, speed, later);
+    return this.own.line(/[.,!?;:]["')\]]*$/.test(text) ? text : `${text},`, v, speed, later);
   }
 
   /** Prepares lines that may be needed in a hurry. */

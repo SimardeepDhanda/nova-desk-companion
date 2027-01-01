@@ -3,9 +3,11 @@ import { ModelStore } from '../core/models';
 import { sounds, wordList, type Lookup } from './pronounce';
 import { OfflineTts } from './vendor/sherpa-api';
 import { polish, type Clip } from './clip';
+import { robot } from './robot';
+import { VOICES, type NovaVoice } from './style';
 import { problem, startProgram } from './wasm';
 
-export interface Line { id: number; text: string; speaker: number; speed: number; later: boolean }
+export interface Line { id: number; text: string; voice: NovaVoice; speed: number; later: boolean }
 export type ToVoice =
   | { type: 'init'; base: string; program: WebAssembly.Module | null }
   | { type: 'line'; line: Line }
@@ -23,11 +25,11 @@ let find: Lookup = () => null;
 let waiting: Line[] = [];
 let scheduled = false;
 
-function make(text: string, speaker: number, speed: number): Clip | null {
+function make(text: string, voice: NovaVoice, speed: number): Clip | null {
   const s = sounds(text, find);
   if (!tts || !/\p{L}/u.test(s)) return null;
-  const r = tts.generateWithConfig(text, { sid: speaker, speed, silenceScale: 1, phonemeCodepoints: [Array.from(s, (c) => c.codePointAt(0)!)] });
-  return r.samples.length ? polish(r.samples, r.sampleRate) : null;
+  const r = tts.generateWithConfig(text, { sid: voice.speaker, speed, silenceScale: 1, phonemeCodepoints: [Array.from(s, (c) => c.codePointAt(0)!)] });
+  return r.samples.length ? polish(voice.robot ? robot(r.samples, r.sampleRate, voice.robot, voice.pitch) : r.samples, r.sampleRate) : null;
 }
 
 /** One line at a time, with a break between them so that newer messages get through. */
@@ -39,7 +41,7 @@ function work(): void {
   const t = performance.now();
   let clip: Clip | null = null;
   try {
-    clip = make(line.text, line.speaker, line.speed);
+    clip = make(line.text, line.voice, line.speed);
   } catch (e) {
     post({ type: 'failed', message: problem(e) });
   }
@@ -64,9 +66,9 @@ async function init(base: string, program: WebAssembly.Module | null): Promise<v
   tts = new OfflineTts({ offlineTtsModelConfig: { offlineTtsKittenModelConfig: { model: '/voice.onnx', voices: '/voice-speakers.bin', tokens: '/voice-tokens.txt' }, numThreads: 1, provider: 'cpu:/options' } }, module);
   for (const n of ['voice.onnx', 'voice-speakers.bin', 'voice-tokens.txt']) module.FS.unlink(`/${n}`);
   find = wordList(new Uint8Array(await (await store.blob('voice', 'voice-words.txt')).arrayBuffer()));
-  make('Hello.', 7, 1); // The first run is slow while the engine warms up.
+  make('Hello.', VOICES[0], 1); // The first run is slow while the engine warms up.
   const t2 = performance.now();
-  const clip = make(WARM_UP, 7, 1);
+  const clip = make(WARM_UP, VOICES[0], 1);
   post({ type: 'ready', initMs: t2 - t, heapMB: Math.round(module.HEAPU8.length / 1e6), testMs: performance.now() - t2, testAudioMs: clip ? (clip.samples.length / clip.rate) * 1000 : 0 });
   schedule();
 }

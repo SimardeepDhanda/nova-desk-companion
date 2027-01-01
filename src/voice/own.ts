@@ -1,5 +1,6 @@
 import type { Clip } from './clip';
 import type { FromVoice, ToVoice } from './tts.worker';
+import type { NovaVoice } from './style';
 import { speechProgram } from './wasm';
 
 export type OwnState = 'off' | 'missing' | 'loading' | 'ready' | 'slow' | 'error';
@@ -69,9 +70,9 @@ export class OwnVoice {
   }
 
   /** `later` lines are only made when nothing else is waiting. */
-  line(text: string, speaker: number, speed: number, later = false): Wanted {
+  line(text: string, voice: NovaVoice, speed: number, later = false): Wanted {
     const pace = Math.round(speed * 50) / 50;
-    const key = `${speaker} ${pace} ${text}`;
+    const key = `${voice.id} ${pace} ${text}`;
     const old = this.kept.get(key);
     if (old) {
       this.kept.delete(key);
@@ -84,7 +85,7 @@ export class OwnVoice {
     const clip = new Promise<Clip | null>((r) => { finish = r; });
     this.asked.set(id, finish);
     if (!later) setTimeout(() => { if (this.asked.delete(id)) finish(null); }, GIVE_UP_MS);
-    this.send({ type: 'line', line: { id, text, speaker, speed: pace, later } });
+    this.send({ type: 'line', line: { id, text, voice, speed: pace, later } });
     if (later || text.length < 45) {
       this.kept.set(key, clip);
       void clip.then((c) => { if (this.kept.get(key) === clip && (!c || c.samples.length / c.rate > KEEP_SECONDS)) this.kept.delete(key); });
@@ -109,7 +110,7 @@ export class OwnVoice {
   }
 
   /** Makes lines ahead of time that have to come quickly. */
-  rehearse(lines: { text: string; speaker: number; speed: number }[]): void {
-    if (this.state === 'ready') for (const l of lines) this.line(l.text, l.speaker, l.speed, true);
+  rehearse(lines: { text: string; voice: NovaVoice; speed: number }[]): void {
+    if (this.state === 'ready') for (const l of lines) this.line(l.text, l.voice, l.speed, true);
   }
 }

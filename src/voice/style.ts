@@ -1,17 +1,19 @@
 import type { Settings } from '../core/settings';
 import { takeSentences } from '../core/text';
 import type { Mood } from '../core/types';
+import type { Robot } from './robot';
 
-/** The voices that come with the model. All of them are free and run on the phone. */
-export const VOICES = [
-  { id: 'kiki', speaker: 7, name: 'Bright and bouncy', pitch: 1, speed: 1 },
-  { id: 'pip', speaker: 7, name: 'Tiny and squeaky', pitch: 1.14, speed: 1 },
-  { id: 'luna', speaker: 3, name: 'Soft and warm', pitch: 1.04, speed: 1.08 },
-  { id: 'bella', speaker: 1, name: 'Sweet and steady', pitch: 1.03, speed: 1.15 },
-  { id: 'leo', speaker: 6, name: 'Playful and boyish', pitch: 1.06, speed: 1.3 },
-  { id: 'jasper', speaker: 0, name: 'Easygoing', pitch: 1, speed: 1.02 },
-] as const;
-export type VoiceId = (typeof VOICES)[number]['id'];
+export interface NovaVoice { id: string; speaker: number; name: string; pitch: number; speed: number; robot?: Robot }
+/** Nova's voices. All are made on the phone for free. The robots start from a lively human voice and keep its expression. */
+export const VOICES: readonly [NovaVoice, ...NovaVoice[]] = [
+  { id: 'scout', speaker: 7, name: 'Friendly robot', pitch: 0.84, speed: 1, robot: { hz: 150, step: 2, life: 1, metal: 0.55, tube: 3.1, buzz: 0.12, buzzHz: 55 } },
+  { id: 'chip', speaker: 7, name: 'Cute little robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 1.5, life: 1.15, metal: 0.7, tube: 2.2, buzz: 0.2, buzzHz: 70 } },
+  { id: 'atlas', speaker: 7, name: 'Big deep robot', pitch: 0.77, speed: 0.97, robot: { hz: 112, step: 2, life: 1, metal: 0.6, tube: 4.2, buzz: 0.1, buzzHz: 45 } },
+  { id: 'bolt', speaker: 0, name: 'Guy robot', pitch: 1, speed: 1.06, robot: { hz: 135, step: 2, life: 1.3, metal: 0.6, tube: 2.7, buzz: 0.18, buzzHz: 60 } },
+  { id: 'tin', speaker: 7, name: 'Extra metallic robot', pitch: 0.84, speed: 0.98, robot: { hz: 135, step: 3.5, life: 0.9, metal: 0.85, tube: 2.5, buzz: 0.32, buzzHz: 48 } },
+  { id: 'jasper', speaker: 0, name: 'Easygoing human', pitch: 1, speed: 1.02 },
+  { id: 'kiki', speaker: 7, name: 'Bright human', pitch: 1, speed: 1 },
+];
 export const ownVoice = (uri: string) => (uri === '' ? VOICES[0] : VOICES.find((v) => `nova:${v.id}` === uri));
 
 /**

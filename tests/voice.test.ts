@@ -4,6 +4,7 @@ import type { Clip } from '../src/voice/clip';
 import { polish } from '../src/voice/clip';
 import { Mouth, type MouthEvents } from '../src/voice/mouth';
 import { numberWords, sounds, wordList, wordSounds, writtenOut } from '../src/voice/pronounce';
+import { pitchOf, robot } from '../src/voice/robot';
 import { delivery, ownVoice, pieces, VOICES } from '../src/voice/style';
 
 const list = wordList(new TextEncoder().encode(['bright bɹˈaɪt', 'cat kˈæt', 'kiss kˈɪs', 'octopus ˈɑːktəpəs', 'plan plˈæn', 'stop stˈɑːp', 'walk wˈɔːk', 'well wˈɛl'].sort().join('\n') + '\n'));
@@ -85,7 +86,7 @@ describe('the way she says it', () => {
   });
   it('knows her own voices from the iPhone\'s', () => {
     expect(ownVoice('')).toBe(VOICES[0]);
-    expect(ownVoice('nova:luna')?.speaker).toBe(3);
+    expect(ownVoice('nova:atlas')?.name).toBe('Big deep robot');
     expect(ownVoice('phone')).toBeUndefined();
     expect(ownVoice('com.apple.voice.Ava')).toBeUndefined();
   });
@@ -111,7 +112,7 @@ describe('talking in her own voice', () => {
     const log: string[] = [];
     const ev: MouthEvents = { onStart: () => log.push('start'), onAudible: () => log.push('sound'), onSentence: (t) => log.push(t), onWord: () => log.push('mouth'), onEnd: () => log.push('end') };
     const cancelled: string[] = [];
-    const own = { state: 'ready' as const, rehearse: () => {}, line: (text: string, _s: number, _p: number, later = false) => ({ clip: line(text, later), cancel: () => cancelled.push(text) }) };
+    const own = { state: 'ready' as const, rehearse: () => {}, line: (text: string, _v: unknown, _p: number, later = false) => ({ clip: line(text, later), cancel: () => cancelled.push(text) }) };
     return { mouth: new Mouth(ev, own, undefined), log, out, cancelled };
   };
   const wait = (ms: number, v: Clip | null) => new Promise<Clip | null>((r) => setTimeout(() => r(v), ms));
@@ -175,5 +176,29 @@ describe('a slower phone', () => {
       expect(p[0]!.length).toBeLessThanOrEqual(30);
       expect(p.join(' ')).toBe(t);
     }
+  });
+});
+
+describe('the robot voice', () => {
+  const rate = 24000;
+  /** A buzzing tone with a few overtones that rises from `a` to `b` hertz, like a question. */
+  const voice = (a: number, b: number) => { let turn = 0; return Float32Array.from({ length: rate }, (_, i) => { turn += (a + ((b - a) * i) / rate) / rate; let v = 0; for (let k = 1; k < 9; k++) v += Math.sin(2 * Math.PI * k * turn) / k; return v * 0.2; }); };
+  const middle = (x: Float32Array, from = 0, to = 1) => { const p = [...pitchOf(x, rate)]; const t = p.slice(p.length * from, p.length * to).filter((v) => v > 0).sort((m, n) => m - n); return t[t.length >> 1]!; };
+  const plain = { hz: 150, step: 2, life: 1, metal: 0, tube: 3, buzz: 0, buzzHz: 50 };
+  it('hears how high a voice is', () => expect(Math.abs(middle(voice(300, 300)) - 300)).toBeLessThan(6));
+  it('brings a high voice down to its own height, and keeps the rise', () => {
+    const y = robot(voice(260, 360), rate, plain);
+    expect(y.length).toBe(rate);
+    expect(Math.abs(middle(y) - 150)).toBeLessThan(15);
+    expect(middle(y, 0.75, 0.95) / middle(y, 0.05, 0.25)).toBeGreaterThan(1.12);
+  });
+  it('allows for being played more slowly', () => expect(Math.abs(middle(robot(voice(300, 300), rate, plain, 0.8)) * 0.8 - 150)).toBeLessThan(8));
+  it('stays in bounds, and copes with silence and nothing', () => {
+    for (const v of VOICES) if (v.robot) {
+      const c = polish(robot(voice(250, 330), rate, v.robot, v.pitch), rate);
+      expect(c.samples.every((q) => Math.abs(q) < 1)).toBe(true);
+    }
+    expect(robot(new Float32Array(0), rate, plain).length).toBe(0);
+    expect(robot(new Float32Array(5000), rate, plain).every((q) => q === 0)).toBe(true);
   });
 });
