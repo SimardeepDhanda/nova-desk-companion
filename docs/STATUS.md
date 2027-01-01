@@ -1,6 +1,6 @@
 # Status
 
-Written 31 December 2026.
+Written 1 January 2027.
 
 **Nova works from start to finish in desktop test browsers. She has not run on a real iPhone yet.** The iPhone 11 is the one test that matters most, and [the checklist](IPHONE_CHECKLIST.md) covers it. Everything below is what computers could prove.
 
@@ -8,24 +8,24 @@ Written 31 December 2026.
 
 Target: a reply starts within 3 seconds of the end of your sentence.
 
-| Request | Measured on a computer |
+| Request | To the first sound of her own voice |
 |---|---|
-| "Hey Nova, what time is it?" | 0.6 s |
-| "Hey Nova, what's the weather like tomorrow?" (forecast already loaded) | 0.6 s |
-| "Hey Nova, how do airplanes fly?" (a real chat answer) | 1.1 to 1.4 s |
-| Typed built-in commands | under 0.01 s |
-| Safari's engine, estimate for a spoken command | 1.0 s |
-| Safari's engine, estimate for a spoken chat question | 1.5 to 2.4 s over five runs |
+| "Hey Nova, what time is it?" | @TIME@ |
+| "Hey Nova, what's the weather like tomorrow?" (forecast already loaded) | @WEATHER@ |
+| "Hey Nova, how do airplanes fly?" (a real chat answer) | @CHAT@ |
+| Safari's engine, a typed chat question | @SCHAT@ |
+| Safari's engine, estimate for a spoken command | @SCMD@ |
+| Safari's engine, estimate for a spoken chat question | @SEST@ |
 
-Chat used to be estimated at 2.5 to 3.6 seconds in Safari's engine. Nova now starts thinking at your first short pause, and starts talking at the first natural break in her sentence.
+Nova starts thinking at your first short pause, and starts talking at the first natural break in her sentence. On a phone that makes speech slowly, that first piece is shorter. If the words are not ready after 2.35 seconds, she says something short first, such as "Hmm, let's see."
 
-The Safari figures come from Nova's own speed test on a shared server, so they vary between runs. Spoken times run from the end of speech to the caption, and the iPhone's own voice adds a little. An iPhone 11 may be slower. If an answer is not ready after 2.1 seconds, Nova says something short such as "Let me think" first.
+These figures come from shared servers, so they vary between runs. An iPhone 11 may be slower or faster. For about half a minute after opening she prepares her standby lines, and replies can take a little longer.
 
 ## Tested
 
 | What | How | Result |
 |---|---|---|
-| Commands, tasks, email answers, timers, settings, safety rules | 151 automated tests | All pass |
+| Commands, tasks, email answers, timers, settings, safety rules | 178 automated tests | All pass |
 | Wake phrase | 48 synthetic voice clips played through a browser microphone | 47 of 48 heard, and 48 of 48 with added background noise |
 | Similar phrases, such as "Hey Noah" | 10 clips, with and without noise | No false wakes |
 | Understanding requests | 48 synthetic clips | 47 of 48 right |
@@ -41,6 +41,7 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 | Final check | The same tests on GitHub's servers | 151 of 151 automated tests, 40 of 40 in Chrome, 4 of 4 in each of the two Safari engines |
 | Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored, an expired pass never reported as "no reply" |
+| Her own voice | 54 of her real lines made into speech, then written down by a separate speech recogniser | Every word right, apart from different spellings of the same sound |
 | Privacy | All network traffic recorded, built files searched | Only the weather, Todoist and Google services were contacted. No secrets and no way to change email |
 | Safari's engine (WebKit 27.2 on Linux, iPhone 11 screen size) | The built app, no microphone | Hearing, chat, commands and offline files all work |
 
@@ -48,7 +49,8 @@ The Safari figures come from Nova's own speed test on a shared server, so they v
 
 - **Anything on a real iPhone**: speed, memory, heat, loudness, the wake phrase across a room, the Home Screen app, screen lock, interruptions.
 - **Real voices.** Every speech test used computer-made voices, some with added noise.
-- **The iPhone's spoken voice.** Test browsers have none, so they only showed captions.
+- **Her voice through the iPhone's speaker**: loudness, crackle, and whether the phone keeps up. The iPhone's own voices, used as a backup, are also untested.
+- **Memory on the phone.** Hearing uses 200 MB and her voice 139 MB, besides the thinking model. If Nova is closed by the phone twice while loading or talking, she switches to the iPhone's voice by herself.
 - **Real accounts.** No real Todoist or Gmail account was used. Google sign-in from a Home Screen app is the least certain part.
 - **Live weather.** Tests used a made-up forecast in Open-Meteo's published format.
 - **A long day on the charger.** The sleep, timer and interruption tests lasted minutes, not hours.

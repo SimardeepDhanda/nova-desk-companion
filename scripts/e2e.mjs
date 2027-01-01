@@ -101,7 +101,8 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
   if (process.env.NO_STORAGE) {
     // The old test build of WebKit accepts files for storage and then forgets them, even tiny ones. Real iPhones
     // do not, so here the downloaded files are read from the test server again. Everything else is the real thing.
-    const stand = `{const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u).then((r)=>r.ok?r:undefined),put:async()=>{},delete:async()=>true,
+    // The reference in `kept` stops that build from throwing the changed object away when it frees memory.
+    const stand = `{globalThis.kept=caches;const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u).then((r)=>r.ok?r:undefined),put:async()=>{},delete:async()=>true,
       keys:async()=>{const b=new URL('/nova/models/',location.origin);const m=await(await fetch(new URL('manifest.json',b))).json();return Object.values(m.groups).flatMap((g)=>g.files.flatMap((f)=>f.parts.map((p)=>({url:new URL(p.path,b).toString()}))))}}}`;
     // Nova's offline copies would reach the workers without this stand-in, so they stay off here.
     await ctx.addInitScript(`${stand};if(navigator.serviceWorker)navigator.serviceWorker.register=()=>new Promise(()=>{});`);
