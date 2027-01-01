@@ -16,7 +16,13 @@
         },
         {
           "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-gigaspeech-2023-12-12.tar.bz2",
-          "sha256": "d57181413c608f04c91ee6084586a3d3ad7ad75d1ff825387f11b85e16d826e7",
+          "contents": {
+            "asr-encoder.onnx": "0072a1f1e8c91118ff5c5f64721ddf710f36b0693421be34735c15f267b2bb12",
+            "asr-decoder.onnx": "852b65653e65ec5436b61ab8cea819847666c1dd4c5821a94989788f85adbe76",
+            "asr-joiner.onnx": "80160e45cca71dd52f6b0a6d3d12be18126f5308b2d4ba03f001300fea377c64",
+            "asr-tokens.txt": "0ef7d736bf4de3ef947292e4b119ef13f6808cd5f3aec225a843a7135ac1c2ce"
+          },
+          "tables": { "asr-encoder.onnx": { "at": [101, 767984, 1535867, 2303750, 3071633, 3839516], "size": 767808 } },
           "members": {
             "sherpa-onnx-zipformer-gigaspeech-2023-12-12/encoder-epoch-30-avg-1.int8.onnx": "asr-encoder.onnx",
             "sherpa-onnx-zipformer-gigaspeech-2023-12-12/decoder-epoch-30-avg-1.onnx": "asr-decoder.onnx",

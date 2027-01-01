@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Downloads the free, open models Nova uses and cuts them into 20 MB parts, so any static host can
-// serve them. Every download is checked against a pinned SHA-256 before it is used.
+// serve them. Every download, or every file taken from it, is checked against a pinned SHA-256 before it is used.
 //   node scripts/fetch-models.mjs            everything
 //   node scripts/fetch-models.mjs --no-lfm   skip the Hugging Face model
 import { createHash } from 'node:crypto';
@@ -61,6 +61,25 @@ function words(data) {
   return Buffer.from(`${lines.join('\n')}\n`);
 }
 
+/**
+ * The speech archive is rebuilt by its publisher now and then. Everything it learned stays the same, but six tables of
+ * sines and cosines are worked out again and round differently in the last digit. So its files are pinned one by one,
+ * with those tables blanked out and checked to hold nothing but numbers from -1 to 1.
+ */
+function checkContents(name, data, src) {
+  const want = src.contents[name];
+  if (!want) throw new Error(`No pinned checksum for ${name}`);
+  const copy = Buffer.from(data);
+  const { at = [], size = 0 } = src.tables?.[name] ?? {};
+  for (const start of at) {
+    if (start + size > copy.length) throw new Error(`${name} is too short`);
+    for (let i = start; i < start + size; i += 4) if (!(Math.abs(copy.readFloatLE(i)) <= 1)) throw new Error(`Unexpected number in ${name} at ${i}`);
+    copy.fill(0, start, start + size);
+  }
+  const got = createHash('sha256').update(copy).digest('hex');
+  if (got !== want) throw new Error(`Checksum mismatch for ${name} in ${src.url}\n  expected ${want}\n  got      ${got}`);
+}
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const manifest = { format: 1, groups: {} };
@@ -80,12 +99,13 @@ for (const [group, def] of Object.entries(sources.groups)) {
       }
       const got = sha(archive);
       if (src.sha256 && got !== src.sha256) throw new Error(`Checksum mismatch for ${src.url}\n  expected ${src.sha256}\n  got      ${got}`);
-      if (!src.sha256) console.log(`  no pinned checksum yet. Got ${got}`);
+      if (!src.sha256 && !src.contents) console.log(`  no pinned checksum yet. Got ${got}`);
       const dir = src.members ? join(cache, `${archive.split('/').pop()}.d`) : cache;
       if (src.members) extract(archive, Object.keys(src.members), dir);
       for (const [member, name] of src.members ? Object.entries(src.members) : [[archive.split('/').pop(), src.name]]) {
         const path = join(dir, member);
         const data = src.convert === 'words' ? words(readFileSync(path)) : readFileSync(path);
+        if (src.contents) checkContents(name, data, src);
         const parts = [];
         for (let i = 0, n = 0; i < data.length; i += PART, n++) {
           const chunk = data.subarray(i, i + PART);
