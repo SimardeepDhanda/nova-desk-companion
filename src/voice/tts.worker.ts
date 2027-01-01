@@ -67,9 +67,17 @@ async function init(base: string, program: WebAssembly.Module | null): Promise<v
   for (const n of ['voice.onnx', 'voice-speakers.bin', 'voice-tokens.txt']) module.FS.unlink(`/${n}`);
   find = wordList(new Uint8Array(await (await store.blob('voice', 'voice-words.txt')).arrayBuffer()));
   make('Hello.', VOICES[0], 1); // The first run is slow while the engine warms up.
-  const t2 = performance.now();
-  const clip = make(WARM_UP, VOICES[0], 1);
-  post({ type: 'ready', initMs: t2 - t, heapMB: Math.round(module.HEAPU8.length / 1e6), testMs: performance.now() - t2, testAudioMs: clip ? (clip.samples.length / clip.rate) * 1000 : 0 });
+  const initMs = performance.now() - t;
+  // One slow moment while the app is starting must not cost her her voice, so a slow result is tried again.
+  let testMs = Infinity;
+  let testAudioMs = 0;
+  for (let i = 0; i < 3 && testMs > testAudioMs * 0.7; i++) {
+    const t2 = performance.now();
+    const clip = make(WARM_UP, VOICES[0], 1);
+    testMs = Math.min(testMs, performance.now() - t2);
+    testAudioMs = clip ? (clip.samples.length / clip.rate) * 1000 : 0;
+  }
+  post({ type: 'ready', initMs, heapMB: Math.round(module.HEAPU8.length / 1e6), testMs, testAudioMs });
   schedule();
 }
 
