@@ -6,9 +6,9 @@ import { Todoist } from '../core/todoist';
 import type { Mood } from '../core/types';
 import type { Scene } from '../core/weather';
 import type { Place } from '../core/weather';
+import { ownVoice, VOICES } from '../voice/style';
 import { pieces } from '../voice/words';
 import { Character } from './character';
-import { unlockChime } from './chime';
 import { fullTest, reportText, table } from './diagnostics';
 import { $, h } from './dom';
 
@@ -54,7 +54,8 @@ export class Panels {
       btn.onclick = async () => {
         if (have) {
           await this.app.models.remove(id);
-          if (id !== 'speech') void this.app.startBrain();
+          if (id === 'voice') void this.app.startVoice();
+          else if (id !== 'speech') void this.app.startBrain();
           return draw('Removed.');
         }
         btn.disabled = true;
@@ -155,6 +156,18 @@ export class Panels {
     const d = $<HTMLDialogElement>('settings');
     if (d.open) return;
     const voices = app.mouth.list();
+    const voiceNote = h('small', { role: 'status' });
+    const sample = () => {
+      const v = ownVoice(this.s().voiceURI);
+      voiceNote.textContent = !v || app.mouth.ownReady() ? '' : app.voice.state === 'loading' ? 'Her voice is still loading. This is the iPhone\'s.' : 'Her own voice is not running, so this is the iPhone\'s.';
+      app.mouth.stop();
+      app.mouth.say(`Hi, I'm ${this.s().name}! Ooh, do you like this voice? I could talk all day.`, { mood: 'happy' });
+    };
+    const voicePick = this.select('voiceURI', 'Voice', [
+      ...VOICES.map((v, i): [string, string] => [i ? `nova:${v.id}` : '', `Nova: ${v.name}`]),
+      ['phone', 'iPhone: best one'], ...voices.map((v): [string, string] => [v.uri, `iPhone: ${v.name} (${v.lang})`]),
+    ], 'Pick one to hear it.');
+    voicePick.querySelector('select')!.addEventListener('change', sample);
     const phrase = h('input', { type: 'text', value: this.s().wakePhrase, maxLength: 24, autocapitalize: 'words' });
     const phraseNote = h('small', {}, 'Two or three clear words work best.');
     phrase.addEventListener('change', () => {
@@ -179,7 +192,7 @@ export class Panels {
     vocab.addEventListener('change', () => app.settings.set({ vocabulary: vocab.value }));
     const range = (key: 'voiceRate', label: string, min: number, max: number) => {
       const i = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(this.s()[key]) });
-      i.addEventListener('change', () => { app.settings.set({ [key]: Number(i.value) }); app.mouth.stop(); app.mouth.say('This is how fast I talk.'); });
+      i.addEventListener('change', () => { app.settings.set({ [key]: Number(i.value) }); app.mouth.stop(); app.mouth.say('This is how fast I talk! Is that okay?'); });
       return h('label', { class: 'row' }, h('span', {}, label), i);
     };
     const time = (key: 'quietStart' | 'quietEnd', label: string) => {
@@ -213,7 +226,10 @@ export class Panels {
       this.toggle('keepListening', 'Keep listening after a reply', 'Lets you carry on without the wake phrase.'),
       this.toggle('micOffWhileTalking', 'Rest the microphone while talking', 'Try this if Nova sounds quiet or crackly. iPhones turn sound down while the microphone is on. You can still tap her to interrupt.'),
       this.toggle('speak', 'Speak out loud', 'Off shows captions only.'),
-      this.select('voiceURI', 'Voice', [['', 'Best on this phone'], ...voices.map((v): [string, string] => [v.uri, `${v.name} (${v.lang})`])], voices.length ? 'Better voices: iPhone Settings, Accessibility, Spoken Content, Voices.' : 'No on-device English voice was found, so replies are captions only.'),
+      h('span', { id: 'sec-own-voice' }),
+      this.modelRow('voice', 'Nova\'s own voice', 'Made on this phone, so it works offline. Without it she borrows the iPhone\'s voice.', () => void app.startVoice()),
+      voicePick,
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'plain', onClick: () => sample() }, 'Hear it'), voiceNote),
       range('voiceRate', 'Speaking speed', 0.8, 1.4),
       this.toggle('quietEnabled', 'Quiet hours', 'No wake phrase and no voice. Tapping still works.'),
       h('div', { class: 'row' }, h('span', {}, 'Quiet from and until'), time('quietStart', 'Quiet hours start'), time('quietEnd', 'Quiet hours end')),
@@ -284,10 +300,11 @@ export class Panels {
     const d = $<HTMLDialogElement>('setup');
     const page = (...c: (Node | string | null)[]) => { d.replaceChildren(h('div', { class: 'sheet' }, ...c.filter((x): x is Node | string => x !== null))); d.scrollTop = 0; };
     const speech = await app.models.group('speech');
+    const voice = await app.models.group('voice');
     const lfm = await app.models.group('lfm');
     const smol = await app.models.group('smol');
     const brain: GroupId | null = lfm ? 'lfm' : smol ? 'smol' : null;
-    const total = (speech?.size ?? 0) + (brain ? (await app.models.group(brain))!.size : 0);
+    const total = (speech?.size ?? 0) + (voice?.size ?? 0) + (brain ? (await app.models.group(brain))!.size : 0);
     const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
     const iphone = /iPhone|iPad/.test(navigator.userAgent);
     const finish = () => {
@@ -306,7 +323,6 @@ export class Panels {
         h('div', { class: 'actions' }, h('button', { type: 'button', class: 'primary', onClick: async (e: Event) => {
           (e.target as HTMLButtonElement).disabled = true;
           app.mouth.unlock();
-          unlockChime();
           if (await app.openMic()) return city();
           note.textContent = 'The microphone did not start. You can type instead, and fix this later in Settings.';
           next.textContent = 'Carry on';
@@ -320,7 +336,7 @@ export class Panels {
       await app.keepAwake();
       let base = 0;
       try {
-        for (const g of ['speech', brain] as (GroupId | null)[]) {
+        for (const g of ['speech', voice ? 'voice' : null, brain] as (GroupId | null)[]) {
           if (!g) continue;
           await app.models.install(g, (a) => { bar.value = (base + a) / total; note.textContent = `${MB(base + a)} of ${MB(total)}`; });
           base += (await app.models.group(g))!.size;
@@ -334,8 +350,8 @@ export class Panels {
     const pic = h('div', { class: 'stage' });
     page(pic, h('div', {}, h('h1', {}, `Hi, I'm ${this.s().name}`), h('p', { class: 'lead' }, 'I\'d like to live on your desk.'),
       iphone && !standalone ? h('p', { class: 'note' }, 'First, add me to your Home Screen: tap Share, then Add to Home Screen, and keep "Open as Web App" on. Then open me from there, because the Home Screen app keeps its own copy of everything.') : null,
-      h('p', {}, speech ? `I need to download my hearing and thinking parts once, ${MB(total)} in total. After that they work without internet.` : 'My hearing and thinking parts are not on this server yet, so for now I can only read what you type.'),
-      h('div', { class: 'actions' }, speech ? h('button', { type: 'button', class: 'primary', onClick: () => { app.mouth.unlock(); unlockChime(); void download(); } }, `Download ${MB(total)}`) : null, h('button', { type: 'button', class: speech ? 'plain' : 'primary', onClick: speech ? mic : city }, speech ? 'Skip, just look around' : 'Carry on'))));
+      h('p', {}, speech ? `I need to download my hearing, my voice and my thinking parts once, ${MB(total)} in total. After that they work without internet.` : 'My hearing, voice and thinking parts are not on this server yet, so for now I can only read what you type.'),
+      h('div', { class: 'actions' }, speech ? h('button', { type: 'button', class: 'primary', onClick: () => { app.mouth.unlock(); void download(); } }, `Download ${MB(total)}`) : null, h('button', { type: 'button', class: speech ? 'plain' : 'primary', onClick: speech ? mic : city }, speech ? 'Skip, just look around' : 'Carry on'))));
     d.firstElementChild!.classList.add('hello');
     const c = new Character(pic);
     c.react('happy', 1500);

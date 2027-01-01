@@ -76,9 +76,9 @@ const MOTIVATE = [
 
 const TALK: Record<Exclude<SmallTalkKey, 'joke' | 'fact' | 'coin' | 'dice' | 'motivate' | 'morning' | 'what_can_you_do' | 'who_are_you'>, Record<Personality, string[]>> = {
   hello: {
-    cheerful: ['Hey hey! What\'s up?', 'Hi! I was hoping you\'d say hello.', 'Hello! What are we doing?'],
+    cheerful: ['Hey hey! What\'s up?', 'Hi! I was hoping you\'d say hello.', 'Hello! What are we doing?', 'Ooh, hi! You\'re my favourite person at this desk.'],
     calm: ['Hi there.', 'Hello. How can I help?'],
-    cheeky: ['Oh, look who remembered me.', 'Hey! I was definitely not napping.'],
+    cheeky: ['Oh, look who remembered me.', 'Hey! I was definitely not napping.', 'Well, well, well. Hello, you.'],
   },
   night: {
     cheerful: ['Good night! Sweet dreams.', 'Sleep well! I\'ll keep the desk safe.'],
@@ -86,7 +86,7 @@ const TALK: Record<Exclude<SmallTalkKey, 'joke' | 'fact' | 'coin' | 'dice' | 'mo
     cheeky: ['Good night. I get the desk to myself now.'],
   },
   thanks: {
-    cheerful: ['Anytime!', 'You got it!', 'Happy to help!'],
+    cheerful: ['Anytime! That was fun.', 'You got it!', 'Yay, happy to help!'],
     calm: ['You\'re welcome.', 'Of course.'],
     cheeky: ['I know, I\'m great.', 'Put it on my tab.'],
   },
@@ -96,22 +96,22 @@ const TALK: Record<Exclude<SmallTalkKey, 'joke' | 'fact' | 'coin' | 'dice' | 'mo
     cheeky: ['Off you go. I\'ll guard the snacks.'],
   },
   how_are_you: {
-    cheerful: ['Glowing, thanks! How are you?', 'Pretty sparkly today. You?'],
+    cheerful: ['Glowing, thanks! How are you?', 'Pretty sparkly today. You?', 'Woohoo, I\'m great! How about you?'],
     calm: ['I\'m well, thank you. How are you?'],
     cheeky: ['Living the dream, on a desk. You?'],
   },
   love: {
-    cheerful: ['Aww, I love you too!', 'You just made me glow.'],
+    cheerful: ['Aww, I love you too!', 'Aww! You just made me glow.'],
     calm: ['That\'s very kind. I like you too.'],
     cheeky: ['Obviously. But thank you.'],
   },
   compliment: {
-    cheerful: ['You\'re making me blush!', 'Hee! Thank you.'],
+    cheerful: ['Aww, you\'re making me blush!', 'Ooh, thank you! Say it again.'],
     calm: ['Thank you. That means a lot.'],
     cheeky: ['Go on, I\'m listening.'],
   },
   dance: {
-    cheerful: ['Watch this!', 'Okay, music in my head, here we go!'],
+    cheerful: ['Woohoo! Watch this!', 'Okay, music in my head, here we go!'],
     calm: ['Just a little one.'],
     cheeky: ['Try to keep up.'],
   },
@@ -137,11 +137,11 @@ export function smallTalk(key: SmallTalkKey, s: Pick<Settings, 'personality' | '
 }
 
 export const FILLERS = {
-  weather: ['Let me look outside.', 'Checking the sky.'],
-  tasks: ['Let me check your list.', 'Looking at Todoist.'],
-  add: ['Adding it now.', 'Sending that to Todoist.'],
-  mail: ['Let me look through your email.', 'Searching your inbox.'],
-  chat: ['Hmm, let me think.', 'Ooh, good one. Let me think.'],
+  weather: ['Ooh, let me look outside.', 'Let me check the sky.'],
+  tasks: ['Okay, let me check your list.', 'One second, looking at Todoist.'],
+  add: ['Got it, adding it now.', 'Okay, sending that to Todoist.'],
+  mail: ['Let me look through your email.', 'Ooh, mail! Let me look.'],
+  chat: ['Hmm, let me think.', 'Ooh, good one! Let me think.', 'Hmm, good question.'],
 } as const;
 
 export function systemPrompt(s: Pick<Settings, 'personality' | 'name'>): string {

@@ -22,7 +22,7 @@ export interface Brain {
 
 export interface Stage {
   /** Speak and caption one sentence, or with `joins` the rest of one that has begun. The first call of a request is what the 3 second goal measures. */
-  say(text: string, opts: { first: boolean; filler: boolean; joins?: boolean }): void;
+  say(text: string, opts: { first: boolean; filler: boolean; joins?: boolean; mood?: Mood }): void;
   card(card: Card | null): void;
   mood(mood: Mood): void;
   /** The whole answer has been handed over. */
@@ -143,9 +143,9 @@ export class Assistant {
     const s = this.sv.settings();
     let spoke = false;
     let fillerTimer: ReturnType<typeof setTimeout> | undefined;
-    const say = (text: string, filler = false, joins = false) => {
+    const say = (text: string, filler = false, joins = false, mood?: Mood) => {
       if (ctl.signal.aborted) throw new Superseded();
-      this.stage.say(text, { first: !spoke, filler, joins });
+      this.stage.say(text, { first: !spoke, filler, joins, ...(mood ? { mood } : {}) });
       spoke = true;
     };
     const armFiller = (kind: keyof typeof FILLERS) => {
@@ -181,7 +181,7 @@ export class Assistant {
       if (ctl.signal.aborted) return label;
       if (reply) {
         this.stage.card(reply.card ?? null);
-        if (reply.say) say(reply.say);
+        if (reply.say) say(reply.say, false, false, reply.mood);
         this.stage.end({ expectReply: reply.expectReply ?? false, mood: reply.mood ?? 'idle' });
       }
     } catch (e) {
@@ -189,7 +189,7 @@ export class Assistant {
       if (ctl.signal.aborted || e instanceof Superseded) return label;
       const r = this.explain(e);
       this.stage.card(null);
-      this.stage.say(r.say, { first: !spoke, filler: false });
+      this.stage.say(r.say, { first: !spoke, filler: false, mood: r.mood ?? 'error' });
       this.stage.end({ expectReply: false, mood: r.mood ?? 'error' });
     } finally {
       clearTimeout(fillerTimer);
@@ -235,7 +235,7 @@ export class Assistant {
     const zone = s.timeZone || undefined;
     switch (i.type) {
       case 'get_time':
-        return { say: this.lines.pick('time', [`It's ${speakTime(now, zone)}.`, `${speakTime(now, zone)}.`]) };
+        return { say: this.lines.pick('time', [`It's ${speakTime(now, zone)}.`, `${speakTime(now, zone)}, right now.`]) };
       case 'get_date':
         return { say: `It's ${speakDate(now, zone)}.` };
       case 'calc':
@@ -245,14 +245,14 @@ export class Assistant {
       case 'start_timer': {
         this.sv.timers.start(i.seconds, i.label);
         const d = speakDuration(i.seconds);
-        return { say: i.label ? `Okay, ${d} for ${i.label}.` : this.lines.pick('timer', [`${capitalize(d)}, starting now.`, `Okay, ${d}. Go!`]), mood: 'happy' };
+        return { say: i.label ? `Okay, ${d} for ${i.label}.` : this.lines.pick('timer', [`${capitalize(d)}, starting now!`, `Okay, ${d}. Go!`, `${capitalize(d)}. I'm counting!`]), mood: 'happy' };
       }
       case 'start_pomodoro':
         this.sv.timers.start(FOCUS_SECONDS, 'focus', 'focus');
         return { say: 'Focus time. 25 minutes, then a 5 minute break.', mood: 'happy' };
       case 'stop_timer': {
         const gone = this.sv.timers.clear();
-        return { say: gone.length ? (gone.length === 1 ? 'Timer stopped.' : `Stopped ${gone.length} timers.`) : 'There\'s no timer running.' };
+        return { say: gone.length ? (gone.length === 1 ? 'Okay, timer stopped.' : `Stopped ${gone.length} timers.`) : 'There\'s no timer running.' };
       }
       case 'timer_status': {
         const n = this.sv.timers.next();

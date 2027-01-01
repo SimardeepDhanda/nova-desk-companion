@@ -1,4 +1,11 @@
-/** Nova's voice: only voices that live on this device, never a network voice. */
+import type { Settings } from '../core/settings';
+import type { Mood } from '../core/types';
+import type { Clip } from './clip';
+import type { OwnVoice, Wanted } from './own';
+import { speaker, unlockSpeaker } from './speaker';
+import { delivery, ownVoice, pieces, type Delivery } from './style';
+
+/** The iPhone's own voices, used when Nova's is not there. Never a network voice. */
 export interface VoiceInfo { uri: string; name: string; lang: string }
 
 const PREFERRED = ['ava', 'zoe', 'evan', 'nathan', 'samantha', 'nicky', 'joelle', 'allison', 'susan', 'karen', 'moira', 'tessa', 'daniel', 'serena', 'kate'];
@@ -22,30 +29,49 @@ export interface MouthEvents {
   onEnd(): void;
 }
 
+export interface SayOptions {
+  /** What the caption shows, if that is more than is being said now. */
+  caption?: string;
+  mood?: Mood;
+  /** When sound has to start, on the clock of `performance.now()`. If the words are not ready, she hums first. */
+  by?: number;
+}
+
+interface Item { text: string; caption: string; how: Delivery; wanted: Wanted | null; by: number }
+
+/** Said while the first words are still being made. They are prepared in advance. */
+export const HESITATIONS = ['Hmm, let\'s see.', 'Ooh, okay.', 'Let\'s see.'];
+
+/** Everything Nova says goes through here, one piece at a time. */
 export class Mouth {
-  private queue: { text: string; caption: string }[] = [];
+  private queue: Item[] = [];
   current: SpeechSynthesisUtterance | null = null;
+  private source: AudioBufferSourceNode | null = null;
   private watchdog: ReturnType<typeof setTimeout> | undefined;
   private voices: SpeechSynthesisVoice[] = [];
   private active = false;
   private generation = 0;
+  private hummed = 0;
   voiceURI = '';
   rate = 1.05;
   silent = false;
+  personality: Settings['personality'] = 'cheerful';
 
-  constructor(private ev: MouthEvents, private synth: SpeechSynthesis | undefined = globalThis.speechSynthesis) {
+  constructor(private ev: MouthEvents, private own: Pick<OwnVoice, 'state' | 'line' | 'rehearse'> | null = null, private synth: SpeechSynthesis | undefined = globalThis.speechSynthesis) {
     const load = () => { this.voices = rankVoices(this.synth?.getVoices() ?? []); };
     load();
     this.synth?.addEventListener?.('voiceschanged', load);
   }
 
+  /** The iPhone's voices. */
   list(): VoiceInfo[] {
     if (!this.voices.length) this.voices = rankVoices(this.synth?.getVoices() ?? []);
     return this.voices.map((v) => ({ uri: v.voiceURI, name: v.name, lang: v.lang }));
   }
 
-  available(): boolean {
-    return this.list().length > 0;
+  /** True when the next line will be in Nova's own voice. */
+  ownReady(): boolean {
+    return !!ownVoice(this.voiceURI) && this.own?.state === 'ready';
   }
 
   speaking(): boolean {
@@ -54,47 +80,136 @@ export class Mouth {
 
   /** iPhones only allow speech after the first tap. Call this from that tap. */
   unlock(): void {
+    unlockSpeaker();
     if (!this.synth) return;
     const u = new SpeechSynthesisUtterance(' ');
     u.volume = 0;
     this.synth.speak(u);
   }
 
-  /** The caption can hold more than the voice says, such as a whole sentence whose start was already spoken. */
-  say(text: string, caption = text): void {
-    this.queue.push({ text, caption });
-    if (!this.active) {
+  private ask(text: string, how: Delivery, later = false): Wanted | null {
+    const v = ownVoice(this.voiceURI);
+    if (!v || !this.own || this.silent || !this.ownReady()) return null;
+    // Playing it higher also makes it shorter, so the words are made that much slower.
+    const speed = (v.speed * how.speed * this.rate) / (v.pitch * how.pitch);
+    // A piece that goes on must not sound like the end of a sentence.
+    return this.own.line(/[.,!?;:]["')\]]*$/.test(text) ? text : `${text},`, v.speaker, speed, later);
+  }
+
+  /** Prepares lines that may be needed in a hurry. */
+  rehearse(lines: readonly string[]): void {
+    for (const t of [...HESITATIONS, ...lines]) this.ask(t, delivery(t, undefined, this.personality), true);
+  }
+
+  say(text: string, { caption = text, mood, by = Infinity }: SayOptions = {}): void {
+    const parts = this.ownReady() && !this.silent ? pieces(text) : [text];
+    parts.forEach((t, i) => {
+      const how = delivery(t, mood, this.personality);
+      this.queue.push({ text: t, caption, how, wanted: this.ask(t, how), by: i ? Infinity : by });
+    });
+    if (!this.active && this.queue.length) {
       this.active = true;
       this.ev.onStart();
-      this.next();
+      void this.next();
     }
   }
 
   stop(): void {
     this.generation++;
+    for (const q of this.queue) q.wanted?.cancel();
     this.queue = [];
     clearTimeout(this.watchdog);
     this.current = null;
     this.synth?.cancel();
+    this.silence();
     if (this.active) {
       this.active = false;
       this.ev.onEnd();
     }
   }
 
-  private next(): void {
+  private silence(): void {
+    const s = this.source;
+    this.source = null;
+    if (!s) return;
+    s.onended = null;
+    try { s.stop(); } catch { /* It had already finished. */ }
+    s.disconnect();
+  }
+
+  private async next(): Promise<void> {
     clearTimeout(this.watchdog);
-    const next = this.queue.shift();
-    if (!next) {
+    const item = this.queue.shift();
+    if (!item) {
       this.current = null;
       this.active = false;
       this.ev.onEnd();
       return;
     }
-    const { text } = next;
-    this.ev.onSentence(next.caption);
     const mine = ++this.generation;
-    const go = () => { if (mine === this.generation) this.next(); };
+    this.ev.onSentence(item.caption);
+    if (!item.wanted || this.silent) return this.phone(item, mine);
+    let clip: Clip | null | undefined;
+    const ready = item.wanted.clip.then((c) => { clip = c; });
+    if (item.by < Infinity) {
+      await Promise.race([ready, new Promise((r) => setTimeout(r, Math.max(0, item.by - performance.now())))]);
+      if (mine !== this.generation) return item.wanted.cancel();
+      if (clip === undefined) await this.hum(mine);
+    }
+    await ready;
+    if (mine !== this.generation) return;
+    const out = clip ? await speaker() : null;
+    if (mine !== this.generation) return;
+    if (!clip || !out) return this.phone(item, mine);
+    this.play(out, clip, item.how, mine, /[.!?]["')\]]*$/.test(item.text), () => void this.next());
+  }
+
+  /** A short sound of thinking, if one is ready, so that nobody waits in silence. */
+  private async hum(mine: number): Promise<void> {
+    const text = HESITATIONS[this.hummed++ % HESITATIONS.length]!;
+    const how = delivery(text, undefined, this.personality);
+    const wanted = this.ask(text, how, true);
+    let clip: Clip | null = null;
+    // Only a prepared one will do. Making it now would hold up the answer.
+    await Promise.race([wanted?.clip.then((c) => { clip = c; }), new Promise((r) => setTimeout(r, 20))]);
+    if (!clip) wanted?.cancel();
+    const out = clip ? await speaker() : null;
+    if (!clip || !out || mine !== this.generation) return;
+    await new Promise<void>((done) => this.play(out, clip!, how, mine, true, done));
+  }
+
+  private play(out: AudioContext, clip: Clip, how: Delivery, mine: number, ends: boolean, then: () => void): void {
+    const pitch = (ownVoice(this.voiceURI)?.pitch ?? 1) * how.pitch * how.wobble;
+    const buffer = out.createBuffer(1, clip.samples.length, clip.rate);
+    buffer.copyToChannel(clip.samples, 0);
+    const s = out.createBufferSource();
+    s.buffer = buffer;
+    s.playbackRate.value = pitch;
+    s.connect(out.destination);
+    const seconds = clip.samples.length / clip.rate / pitch;
+    let finished = false;
+    const go = () => {
+      if (finished || mine !== this.generation) return;
+      finished = true;
+      clearTimeout(this.watchdog);
+      this.source = null;
+      then();
+    };
+    // The breath between two pieces.
+    s.onended = () => setTimeout(go, how.pause * 1000 * (this.queue.length ? (ends ? 1 : 0.25) : 0.3));
+    this.silence();
+    this.source = s;
+    s.start();
+    this.ev.onAudible();
+    for (const b of clip.beats) setTimeout(() => { if (mine === this.generation && this.source === s) this.ev.onWord(1 + Math.round(b.size * 6)); }, (b.at / pitch) * 1000);
+    // A phone call or a lost connection can stop the sound without a word.
+    this.watchdog = setTimeout(go, seconds * 1000 + 1500);
+  }
+
+  /** The iPhone's voice, or captions alone. */
+  private phone(item: Item, mine: number): void {
+    const { text } = item;
+    const go = () => { if (mine === this.generation) void this.next(); };
     const words = text.split(/\s+/).length;
     const readingMs = 700 + (words * 330) / this.rate;
     const voice = this.voices.find((v) => v.voiceURI === this.voiceURI) ?? this.voices[0];
@@ -108,8 +223,8 @@ export class Mouth {
     const u = new SpeechSynthesisUtterance(text.replace(/(^|\s)-(?=\d)/g, '$1minus '));
     u.voice = voice;
     u.lang = voice.lang;
-    u.rate = this.rate;
-    u.pitch = 1.15;
+    u.rate = this.rate * (1 + (item.how.speed - 1) * 0.6);
+    u.pitch = 1.15 * item.how.pitch * item.how.wobble;
     let heardWord = false;
     u.onstart = () => {
       if (mine === this.generation) this.ev.onAudible();

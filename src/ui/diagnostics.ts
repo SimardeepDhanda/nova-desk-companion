@@ -1,6 +1,7 @@
 import type { App } from './app';
 import type { ChatTurn } from '../core/assistant';
 import { systemPrompt } from '../core/persona';
+import { ownVoice } from '../voice/style';
 import { takeOpening, takeSentences } from '../core/text';
 import { h } from './dom';
 
@@ -16,8 +17,12 @@ export async function capabilities(app: App): Promise<Row[]> {
   add('Hearing engine', app.speechInfo ? `Ready in ${(app.speechInfo.initMs / 1000).toFixed(1)} s, ${app.speechInfo.heapMB} MB` : app.speechError || 'Not loaded', !!app.speechInfo);
   const names = { lfm: 'LFM2.5 230M', smol: 'SmolLM2 135M' };
   add('Thinking model', app.brain.state() === 'ready' ? `${names[app.brain.model!]}, ready in ${(app.brain.loadMs / 1000).toFixed(1)} s` : app.brain.error || app.brain.state(), app.brain.state() === 'ready');
-  const voice = app.mouth.list().find((v) => v.uri === app.mouth.voiceURI) ?? app.mouth.list()[0];
-  add('On-device voice', voice ? voice.name : 'None found, captions only', !!voice);
+  const v = app.voice.info;
+  const own = ownVoice(app.settings.get().voiceURI);
+  const phone = app.mouth.list().find((x) => x.uri === app.mouth.voiceURI) ?? app.mouth.list()[0];
+  const why = { off: 'turned off', missing: 'not downloaded', loading: 'still loading', ready: '', slow: 'too slow on this phone', error: app.voice.error }[app.voice.state];
+  if (own) add('Nova\'s own voice', v ? `${own.name}, ready in ${(v.initMs / 1000).toFixed(1)} s, ${v.heapMB} MB${why ? `, but ${why}` : ''}` : why, app.mouth.ownReady());
+  if (!own || !app.mouth.ownReady()) add('iPhone voice', phone ? phone.name : 'None found, captions only', !!phone);
   const gpu = (navigator as { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu;
   const adapter = await gpu?.requestAdapter().catch(() => null);
   add('Graphics processor (WebGPU)', adapter ? `Yes${adapter.features.has('shader-f16') ? ', with 16-bit support' : ''}` : 'No, using the main processor');
@@ -72,6 +77,20 @@ export async function testHearing(app: App): Promise<{ ms: number; audioMs: numb
   });
 }
 
+/** How long the opening of a reply takes to make in Nova's own voice. Each text is new, so nothing comes from memory. */
+export async function testVoice(app: App): Promise<number | null> {
+  if (!app.mouth.ownReady()) return null;
+  const speaker = ownVoice(app.settings.get().voiceURI)!.speaker;
+  const times: number[] = [];
+  for (const word of ['cats', 'boats', 'planes']) {
+    const t = performance.now();
+    if (!(await app.voice.line(`The little ${word} go up and down ${++lines} times,`, speaker, 1).clip)) return null;
+    times.push(performance.now() - t);
+  }
+  return mid(times);
+}
+let lines = 0;
+
 export function testFrames(ms = 2000): Promise<number> {
   return new Promise((resolve) => {
     let n = 0;
@@ -109,17 +128,21 @@ export async function fullTest(app: App, say: (s: string) => void): Promise<Row[
     rows.push({ name: 'Thinking: first words ready to say', value: `${(b.firstSentenceMs / 1000).toFixed(2)} s` });
     rows.push({ name: 'Thinking: speed', value: `${b.tokensPerSecond.toFixed(1)} word pieces a second`, ok: b.tokensPerSecond >= 6 });
   }
+  say('Testing her voice');
+  const own = await testVoice(app);
+  if (own !== null) rows.push({ name: 'Her voice: first words of a reply made in', value: `${(own / 1000).toFixed(2)} s`, ok: own < 1300 });
   say('Testing animation');
   const fps = await testFrames();
   rows.push({ name: 'Animation', value: `${fps} frames a second`, ok: fps >= 30 });
   if (hear) {
-    // Pause detection, recognition, then about 0.2 s for the phone's voice to start.
-    const cmd = 360 + hear.ms + 200;
+    // Pause detection, recognition, then her voice. The phone's own needs about 0.2 s to start.
+    const talk = own ?? 200;
+    const cmd = 360 + hear.ms + talk;
     rows.push({ name: 'Estimated reply to a command', value: `${(cmd / 1000).toFixed(1)} s`, ok: cmd < 3000 });
     if (b) {
       // Thinking starts at the first short pause, while Nova makes sure that you have finished.
-      const chat = Math.max(720, 360 + hear.ms + b.firstSentenceMs) + 200;
-      rows.push({ name: 'Estimated reply in conversation', value: `${(chat / 1000).toFixed(1)} s${chat > 2100 ? ', with a short "let me think" first' : ''}`, ok: chat < 3000 });
+      const chat = Math.max(720, 360 + hear.ms + b.firstSentenceMs) + talk;
+      rows.push({ name: 'Estimated reply in conversation', value: `${(chat / 1000).toFixed(1)} s${chat > 2350 ? ', with a short "hmm" or "let me think" before it' : ''}`, ok: chat < 3000 || own !== null });
     }
   }
   return rows;

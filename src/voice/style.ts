@@ -1,0 +1,71 @@
+import type { Settings } from '../core/settings';
+import { takeSentences } from '../core/text';
+import type { Mood } from '../core/types';
+
+/** The voices that come with the model. All of them are free and run on the phone. */
+export const VOICES = [
+  { id: 'kiki', speaker: 7, name: 'Bright and bouncy', pitch: 1, speed: 1 },
+  { id: 'pip', speaker: 7, name: 'Tiny and squeaky', pitch: 1.14, speed: 1 },
+  { id: 'luna', speaker: 3, name: 'Soft and warm', pitch: 1.04, speed: 1.08 },
+  { id: 'bella', speaker: 1, name: 'Sweet and steady', pitch: 1.03, speed: 1.15 },
+  { id: 'leo', speaker: 6, name: 'Playful and boyish', pitch: 1.06, speed: 1.3 },
+  { id: 'jasper', speaker: 0, name: 'Easygoing', pitch: 1, speed: 1.02 },
+] as const;
+export type VoiceId = (typeof VOICES)[number]['id'];
+export const ownVoice = (uri: string) => (uri === '' ? VOICES[0] : VOICES.find((v) => `nova:${v.id}` === uri));
+
+/**
+ * `pitch` is how fast the recording is played, so it also makes the voice smaller or bigger. `speed` is the
+ * pace of the words, and `wobble` a small change of pitch that makes each time sound a little different.
+ */
+export interface Delivery { pitch: number; speed: number; pause: number; wobble: number }
+
+/** How Nova says something: her personality sets the base, and what she is saying and feeling moves it. */
+export function delivery(text: string, mood: Mood | undefined, personality: Settings['personality'], chance: () => number = Math.random): Delivery {
+  const d = { cheerful: { pitch: 1.02, speed: 1.04, pause: 0.16 }, calm: { pitch: 0.97, speed: 0.92, pause: 0.3 }, cheeky: { pitch: 1.04, speed: 1.1, pause: 0.2 } }[personality];
+  const lift = personality === 'calm' ? 0.5 : 1;
+  let pitch = d.pitch;
+  let speed = d.speed;
+  let pause = d.pause;
+  const excited = /!/.test(text) || mood === 'happy' || mood === 'dancing';
+  if (excited) { pitch += 0.03 * lift; speed += 0.04 * lift; }
+  if (/\?\s*$/.test(text)) {
+    pitch += 0.015 * lift;
+    if (mood === 'happy') pause += 0.3; // The beat before a punch line.
+  }
+  if (mood === 'error') { pitch -= 0.045; speed -= 0.07; }
+  if (mood === 'confused') { pitch += 0.01; speed -= 0.05; }
+  if (/^(?:hmm|ooh|aww|oh|um|whoa)\b/i.test(text)) speed -= 0.08;
+  if (/\b(?:good night|sleep well|sweet dreams|rest well)\b/i.test(text)) { pitch -= 0.04; speed -= 0.14; pause += 0.1; }
+  return { pitch, speed, pause, wobble: 1 + (chance() - 0.5) * 0.025 * lift };
+}
+
+/** Cuts a long reply into pieces. The first is short, so she can start talking while the rest is made. */
+export function pieces(text: string, long = 110): string[] {
+  const out: string[] = [];
+  const { done, rest: tail } = takeSentences(`${text.trim()} `);
+  for (const s of [...done, tail]) {
+    let rest = s.trim();
+    while (rest) {
+      const limit = out.length ? long : 48;
+      let cut = -1;
+      if (rest.length > limit) {
+        const from = out.length ? 50 : 14;
+        for (const m of rest.matchAll(/[,;:](?=\s)/g)) if (m.index >= from && rest.length - m.index > 12 && (cut < 0 || m.index < limit)) cut = m.index + 1;
+        // No comma near enough: stop where a speaker would take a breath anyway.
+        if (!out.length && (cut < 0 || cut > limit)) {
+          for (const m of rest.matchAll(/\s(?=(?:and|but|because|so|that|which|who|when|where|while|if|with|from|for|to|of|in|on|at|by|into|until|like|than|called)\s)/gi)) if (m.index >= 16 && m.index <= limit && rest.length - m.index > 12) cut = m.index;
+        }
+      }
+      out.push((cut < 0 ? rest : rest.slice(0, cut)).trim());
+      rest = cut < 0 ? '' : rest.slice(cut).trim();
+    }
+  }
+  // "Hi!" on its own sounds clipped, so very short sentences stay with the next one.
+  return out.reduce<string[]>((a, p) => {
+    const last = a.at(-1);
+    if (last !== undefined && last.length < 16 && last.length + p.length < 70) a[a.length - 1] = `${last} ${p}`;
+    else a.push(p);
+    return a;
+  }, []);
+}

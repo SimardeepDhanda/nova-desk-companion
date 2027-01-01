@@ -46,7 +46,7 @@ describe('everyday commands', () => {
     await a.handle('What time is it?', false);
     await a.handle('Start a 25-minute timer', false);
     await a.handle("what's 12 times 12", false);
-    expect(stage.said).toEqual(["It's 2:05 PM.", '25 minutes, starting now.', '12 times 12 is 144.']);
+    expect(stage.said).toEqual(["It's 2:05 PM.", '25 minutes, starting now!', '12 times 12 is 144.']);
     expect(timers.next()!.seconds).toBe(1500);
     expect(brain.seen).toHaveLength(0);
   });

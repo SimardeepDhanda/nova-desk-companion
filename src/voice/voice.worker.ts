@@ -1,11 +1,10 @@
 /// <reference lib="webworker" />
 import { ModelStore } from '../core/models';
 import { SpeechEngine, type EngineConfig, type EngineEvent } from './engine';
-import SherpaOnnx from './vendor/sherpa-wasm.js';
-import wasmUrl from './vendor/sherpa.wasm?url';
+import { startProgram } from './wasm';
 
 export type ToWorker =
-  | { type: 'init'; base: string; config: EngineConfig; port: MessagePort }
+  | { type: 'init'; base: string; config: EngineConfig; port: MessagePort; program: WebAssembly.Module | null }
   | { type: 'port'; port: MessagePort }
   | { type: 'mode'; mode: 'off' | 'wake' | 'listen' }
   | { type: 'gate'; on: boolean }
@@ -37,12 +36,10 @@ async function init(m: Extract<ToWorker, { type: 'init' }>): Promise<void> {
   const store = new ModelStore(m.base);
   const g = await store.group('speech');
   if (!g) throw new Error('Speech files are missing');
-  const [wasm, ...entries] = await Promise.all([
-    fetch(wasmUrl).then((r) => { if (!r.ok) throw new Error('Speech engine could not load'); return r.arrayBuffer(); }),
+  const [module, ...entries] = await Promise.all([
+    startProgram(m.program),
     ...g.files.map(async (f) => [f.name, new Uint8Array(await (await store.blob('speech', f.name)).arrayBuffer())] as const),
   ]);
-  const problems: string[] = [];
-  const module = await SherpaOnnx({ wasmBinary: wasm, print: () => {}, printErr: (s) => problems.push(s) });
   engine = new SpeechEngine(module, Object.fromEntries(entries), m.config, post);
   // The first run is slow while the engine warms up, so do it before anyone is waiting.
   engine.transcribe(new Float32Array(16000));

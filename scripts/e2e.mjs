@@ -48,7 +48,8 @@ function micFile(clip, lead = 1) {
   return f;
 }
 
-const day = (n) => { const d = new Date(Date.now() + n * 86_400_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+// Toronto's date, like the city in these tests, whatever clock this computer uses.
+const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Toronto' });
 const weather = () => ({
   utc_offset_seconds: 0, timezone: 'America/Toronto', current: { time: `${day(0)}T09:00`, temperature_2m: -3.4, apparent_temperature: -8.1, weather_code: 71, wind_speed_10m: 14, precipitation: 0 },
   daily: { time: [0, 1, 2, 3, 4, 5, 6].map(day), weather_code: [71, 3, 0, 61, 3, 1, 0], temperature_2m_max: [-1, 2, 4, 5, 3, 2, 1], temperature_2m_min: [-7, -5, -3, 0, -2, -4, -6], precipitation_probability_max: [80, 10, 0, 70, 20, 5, 0], precipitation_sum: [2, 0, 0, 4, 0, 0, 0] },
@@ -101,7 +102,7 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
     const stand = `{const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u),put:async()=>{},delete:async()=>true,
       keys:async()=>{const b=new URL('/nova/models/',location.origin);const m=await(await fetch(new URL('manifest.json',b))).json();return Object.values(m.groups).flatMap((g)=>g.files.flatMap((f)=>f.parts.map((p)=>({url:new URL(p.path,b).toString()}))))}}}`;
     await ctx.addInitScript(stand);
-    await ctx.route(/voice\.worker.*\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: `${stand};${await r.text()}` }); });
+    await ctx.route(/(?:voice|tts)\.worker.*\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: `${stand};${await r.text()}` }); });
   }
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   // Older Playwright versions poll with eval, which Nova's security policy rightly blocks.
@@ -158,7 +159,8 @@ const parts = {
       console.log(`      ${typed[q].ms} ms  ${q} -> ${typed[q].said}${typed[q].last !== typed[q].said ? ` ... ${typed[q].last}` : ''}${q.endsWith('?') ? ` ${JSON.stringify(typed[q].read)}` : ''}`);
       if (/weather|25/.test(q)) await page.screenshot({ path: join(shots, `card-${q.replace(/\W+/g, '-')}.png`) });
     }
-    check('Built-in commands answer in under 300 ms', Object.entries(typed).filter(([q]) => !q.endsWith('?')).every(([, r]) => r.ms < 300));
+    check('She speaks in her own voice', await page.evaluate(() => globalThis.nova.mouth.ownReady()), JSON.stringify(await page.evaluate(() => globalThis.nova.voice.info)));
+    check('Built-in commands start speaking in under 1.5 seconds', Object.entries(typed).filter(([q]) => !q.endsWith('?')).every(([, r]) => r.ms < 1500));
     check('Chat starts within 3 seconds', typed['why do cats purr?'].ms <= 3000, `${typed['why do cats purr?'].ms} ms`);
     check('Tasks and email ask to connect when not set up', /connect|settings/i.test(typed['what tasks do I have today'].said) && /connect|settings/i.test(typed['who emailed me'].said));
 
@@ -222,7 +224,7 @@ const parts = {
       await brain(page);
       await page.evaluate(() => { globalThis.moods = []; new MutationObserver(() => globalThis.moods.push(document.querySelector('#character svg').dataset.mood)).observe(document.querySelector('#character svg'), { attributes: true, attributeFilter: ['data-mood'] }); });
       await page.click('#btn-mic');
-      const got = await page.waitForFunction(() => globalThis.nova.latencies[0], null, { timeout: want ? 20_000 : 9000 }).then((h) => h.jsonValue()).catch(() => null);
+      const got = await page.waitForFunction(() => !globalThis.nova.sounding && globalThis.nova.latencies[0], null, { timeout: want ? 20_000 : 9000 }).then((h) => h.jsonValue()).catch(() => null);
       const you = await text(page, '#you');
       if (want) {
         const said = await text(page, '#nova');
@@ -356,15 +358,18 @@ const parts = {
     const { ctx, page, problems } = await open(profile);
     await install(page);
     await page.goto(`${URL0}?test`);
-    const state = () => page.evaluate(async () => { const n = globalThis.nova; return { setup: n.settings.get().setupDone, speech: await n.models.installed('speech'), info: n.speechInfo, error: n.speechError, brain: n.brain.state(), brainError: n.brain.error, agent: navigator.userAgent, heap: typeof SharedArrayBuffer }; });
+    const state = () => page.evaluate(async () => { const n = globalThis.nova; return { setup: n.settings.get().setupDone, speech: await n.models.installed('speech'), info: n.speechInfo, error: n.speechError, voice: n.voice.state, voiceError: n.voice.error, brain: n.brain.state(), brainError: n.brain.error, agent: navigator.userAgent, heap: typeof SharedArrayBuffer }; });
     for (const ready of [engine, brain]) await ready(page).catch(async (e) => { console.log('      stuck', JSON.stringify(await state()), problems.join(' | ').slice(0, 1500)); throw e; });
-    console.log('      loading', JSON.stringify(await page.evaluate(() => ({ s: globalThis.nova.speechInfo, b: globalThis.nova.brain.loadMs, model: globalThis.nova.brain.model }))));
+    console.log('      loading', JSON.stringify(await page.evaluate(() => ({ s: globalThis.nova.speechInfo, v: globalThis.nova.voice.info, b: globalThis.nova.brain.loadMs, model: globalThis.nova.brain.model }))));
+    await page.evaluate(() => { globalThis.played = []; const m = globalThis.nova.mouth; const p = m.play; m.play = function (out, clip, ...r) { globalThis.played.push(`${out.state} ${(clip.samples.length / clip.rate).toFixed(1)}s`); return p.call(this, out, clip, ...r); }; });
     const time = await ask(page, 'what time is it');
     const chat = await ask(page, 'why do cats purr?');
     const task = await ask(page, 'what tasks do I have today');
     check('Safari engine: no blocked scripts or page errors', problems.length === 0, problems.join(' | ').slice(0, 800));
     await page.screenshot({ path: join(shots, 'safari-home.png') });
     check('Safari engine: commands and chat', /\d:\d\d/.test(time.said) && chat.ms <= 3000 && /connect/i.test(task.said), `${chat.ms} ms ${chat.said}`);
+    const played = await page.evaluate(() => globalThis.played);
+    check('Safari engine: speaks in her own voice', (await page.evaluate(() => globalThis.nova.mouth.ownReady())) && played.length >= 3, `${played.join(', ') || 'nothing played'} ${JSON.stringify(await state())}`);
     await page.click('#btn-settings');
     await page.getByRole('button', { name: 'Run speed test' }).click();
     await page.getByText('Estimated reply in conversation').waitFor({ timeout: 60_000 });

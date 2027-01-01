@@ -12,3 +12,9 @@ export declare class OfflineRecognizer {
 }
 export declare function createVad(module: SherpaModule, config: unknown): Vad;
 export declare function createKws(module: SherpaModule, config: unknown): Kws;
+export declare class OfflineTts {
+  constructor(config: unknown, module: SherpaModule);
+  readonly sampleRate: number;
+  generateWithConfig(text: string, config: { sid: number; speed: number; silenceScale?: number; phonemeCodepoints?: number[][] }): { samples: Float32Array<ArrayBuffer>; sampleRate: number };
+  free(): void;
+}

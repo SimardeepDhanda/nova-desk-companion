@@ -5,7 +5,7 @@
 //   node scripts/fetch-models.mjs --no-lfm   skip the Hugging Face model
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, openSync, readSync, closeSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
@@ -50,6 +50,17 @@ function extract(archive, members, dir) {
   if (r.status !== 0) throw new Error(`Could not unpack ${archive}`);
 }
 
+/** Keeps the single words of a pronunciation list, one "word sounds" per line, sorted by bytes so the app can search it without unpacking it. */
+function words(data) {
+  const lines = [];
+  for (const l of data.toString('utf8').split('\n')) {
+    const m = /^([a-z']+) \|\| (.+)$/.exec(l);
+    if (m) lines.push(Buffer.from(`${m[1]} ${m[2].replace(/\s+/g, '')}`));
+  }
+  lines.sort(Buffer.compare);
+  return Buffer.from(`${lines.join('\n')}\n`);
+}
+
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 const manifest = { format: 1, groups: {} };
@@ -74,7 +85,7 @@ for (const [group, def] of Object.entries(sources.groups)) {
       if (src.members) extract(archive, Object.keys(src.members), dir);
       for (const [member, name] of src.members ? Object.entries(src.members) : [[archive.split('/').pop(), src.name]]) {
         const path = join(dir, member);
-        const data = readFileSync(path);
+        const data = src.convert === 'words' ? words(readFileSync(path)) : readFileSync(path);
         const parts = [];
         for (let i = 0, n = 0; i < data.length; i += PART, n++) {
           const chunk = data.subarray(i, i + PART);
@@ -84,7 +95,7 @@ for (const [group, def] of Object.entries(sources.groups)) {
           writeFileSync(join(out, file), chunk);
           parts.push({ path: file, size: chunk.length, sha256: hash });
         }
-        files.push({ name, size: statSync(path).size, parts });
+        files.push({ name, size: data.length, parts });
       }
     }
   } catch (e) {

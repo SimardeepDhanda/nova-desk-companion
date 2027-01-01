@@ -5,6 +5,7 @@ export interface Settings {
   wakeSensitivity: 'low' | 'normal' | 'high';
   /** Names Nova should listen out for, one per line: companies, people, places. */
   vocabulary: string;
+  /** Empty for Nova's own voice, `nova:` and a name for another of hers, `phone`, or one voice of the iPhone. */
   voiceURI: string;
   voiceRate: number;
   speak: boolean;
@@ -43,7 +44,7 @@ export const DEFAULTS: Settings = {
   wakeSensitivity: 'normal',
   vocabulary: '',
   voiceURI: '',
-  voiceRate: 1.05,
+  voiceRate: 1,
   speak: true,
   personality: 'cheerful',
   cityLabel: hasCity ? env.VITE_CITY || 'Home' : '',

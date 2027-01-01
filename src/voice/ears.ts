@@ -1,11 +1,14 @@
 import type { EngineConfig } from './engine';
 import type { FromWorker, ToWorker } from './voice.worker';
+import { speechProgram } from './wasm';
 
 export type MicState = 'off' | 'starting' | 'live' | 'blocked' | 'interrupted' | 'unavailable';
 
 export interface EarsEvents {
   onWorker(m: FromWorker): void;
   onMic(s: MicState, detail?: string): void;
+  /** Nova is talking, perhaps through the microphone's audio connection. */
+  busy?(): boolean;
 }
 
 /** Owns the microphone and the speech worker. The microphone is only opened from a tap. */
@@ -43,7 +46,10 @@ export class Ears {
       this.ready = false;
       this.ev.onWorker({ type: 'failed', message: e.message || 'The speech engine stopped' });
     };
-    this.worker.postMessage({ type: 'init', base: this.base, config, port: channel.port1 } satisfies ToWorker, [channel.port1]);
+    const worker = this.worker;
+    void speechProgram().then((program) => {
+      if (this.worker === worker) worker.postMessage({ type: 'init', base: this.base, config, port: channel.port1, program } satisfies ToWorker, [channel.port1]);
+    });
     this.connectSink();
   }
 
@@ -58,6 +64,11 @@ export class Ears {
     if (!this.node || !this.sink) return;
     this.node.port.postMessage({ port: this.sink }, [this.sink]);
     this.sink = null;
+  }
+
+  /** The microphone's audio connection also plays sound, and runs for sure while it listens. */
+  output(): AudioContext | null {
+    return this.mic === 'live' ? this.ctx : null;
   }
 
   async openMic(): Promise<boolean> {
@@ -145,7 +156,11 @@ export class Ears {
     this.node = null;
     const c = this.ctx;
     this.ctx = null;
-    if (c && c.state !== 'closed') void c.close().catch(() => {});
+    if (c && c.state !== 'closed') {
+      // The microphone is already off. The connection closes once she has finished her sentence.
+      const end = () => { if (this.ev.busy?.() && c.state === 'running') setTimeout(end, 400); else void c.close().catch(() => {}); };
+      end();
+    }
     if (this.mic !== 'off') this.set('off');
   }
 

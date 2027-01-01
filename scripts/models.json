@@ -31,6 +31,27 @@
         }
       ]
     },
+    "voice": {
+      "title": "Nova's voice",
+      "license": "Apache-2.0 (KittenTTS by KittenML), pronunciations from k2-fsa and CMUdict (BSD)",
+      "sources": [
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kitten-micro-en-v0_8.tar.bz2",
+          "sha256": "85faaea7511ca9d1d2f251fed0a4553bdf0d1ee046102fa60ddd8046c751f76f",
+          "members": {
+            "kitten-micro-en-v0_8/model.onnx": "voice.onnx",
+            "kitten-micro-en-v0_8/voices.bin": "voice-speakers.bin",
+            "kitten-micro-en-v0_8/tokens.txt": "voice-tokens.txt"
+          }
+        },
+        {
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/lexicon-en-us.txt",
+          "sha256": "8b67ae549a465eee78f92ecb74644ad90c3c58ce65f19c68baf85878a10ef73a",
+          "name": "voice-words.txt",
+          "convert": "words"
+        }
+      ]
+    },
     "lfm": {
       "title": "Thinking: LFM2.5 230M",
       "license": "LFM Open License v1.0 (Liquid AI)",
@@ -50,7 +71,9 @@
         {
           "url": "https://files.pythonhosted.org/packages/06/be/9df8343f073e455d94f4acda2c211e84dec4d2879ee959c8dfbaa40d7d1b/llm_smollm2-0.1.2-py3-none-any.whl",
           "sha256": "bcc81830d10ce7d9e76640cad826a4b79ed3e4547c78a0be5c4f2fb0e2448c70",
-          "members": { "llm_smollm2/SmolLM2-135M-Instruct.Q4_1.gguf": "smol.gguf" }
+          "members": {
+            "llm_smollm2/SmolLM2-135M-Instruct.Q4_1.gguf": "smol.gguf"
+          }
         }
       ]
     }

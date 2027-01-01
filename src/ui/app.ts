@@ -7,7 +7,7 @@ import { finish, TokenHolder } from '../core/googleAuth';
 import { Gmail } from '../core/gmail';
 import { route } from '../core/intents';
 import { ModelStore } from '../core/models';
-import { systemPrompt } from '../core/persona';
+import { FILLERS, systemPrompt } from '../core/persona';
 import { inQuietHours, SecretBox, SettingsStore, type Settings } from '../core/settings';
 import { capitalize } from '../core/text';
 import { clockFormat } from '../core/time';
@@ -17,12 +17,18 @@ import type { Card, Mood } from '../core/types';
 import { glyph, Weather } from '../core/weather';
 import { Ears, type MicState } from '../voice/ears';
 import { Mouth } from '../voice/mouth';
+import { OwnVoice } from '../voice/own';
+import { useMicOutput } from '../voice/speaker';
+import { ownVoice } from '../voice/style';
 import type { FromWorker } from '../voice/voice.worker';
 import { Character } from './character';
-import { chime, unlockChime } from './chime';
+import { chime } from './chime';
 import { $, h, icon } from './dom';
 
 export interface Latency { what: string; ms: number; filler: boolean; voice: boolean }
+
+/** When there has to be a sound after a request, even if it is only "hmm". */
+const SOUND_BY_MS = 2350;
 
 /** Connects the character, the ears, the voice and the assistant. */
 export class App {
@@ -35,6 +41,7 @@ export class App {
   readonly brain = new LocalBrain(this.models, this.guard, () => this.refreshStatus());
   readonly weather = new Weather();
   readonly character = new Character($('character'));
+  readonly voice = new OwnVoice(this.base, () => this.voiceChanged());
   readonly mouth: Mouth;
   readonly ears: Ears;
   readonly timers: TimerBox;
@@ -72,6 +79,8 @@ export class App {
     this.mouth = new Mouth({
       onStart: () => {
         this.ears.gate(true);
+        // Otherwise the phone's silent switch would mute her while the microphone is off.
+        if (this.ears.mic !== 'live' && !this.mouth.silent) this.audioSession('playback');
         if (this.settings.get().micOffWhileTalking && this.ears.mic === 'live' && !this.mouth.silent) {
           this.micResting = true;
           this.ears.closeMic();
@@ -85,17 +94,18 @@ export class App {
       onSentence: (t) => this.caption(t),
       onWord: (n) => this.character.word(n),
       onEnd: () => this.finishedTalking(),
-    });
-    this.ears = new Ears(this.base, { onWorker: (m) => this.heard(m), onMic: (s, d) => this.micChanged(s, d) });
+    }, this.voice);
+    this.ears = new Ears(this.base, { onWorker: (m) => this.heard(m), onMic: (s, d) => this.micChanged(s, d), busy: () => this.mouth.speaking() });
+    useMicOutput(() => this.ears.output());
     this.timers = new TimerBox((t, late) => {
       if (this.listening) {
         this.listening = false;
         this.drawMic();
       }
       this.wakeUp();
-      chime();
+      void chime();
       this.character.react('happy', 2500);
-      this.stage.say(timerDone(t, late, this.timers), { first: true, filler: false });
+      this.stage.say(timerDone(t, late, this.timers), { first: true, filler: false, mood: 'happy' });
       this.endMood = 'happy';
       this.drawTimer();
     });
@@ -118,13 +128,14 @@ export class App {
   }
 
   private stage: Stage = {
-    say: (text, { first, filler, joins }) => {
+    say: (text, { first, filler, joins, mood }) => {
+      const since = this.measuring?.since;
       if (first) this.mark(filler);
       // A short "let me look" is said without putting down the letter or the clipboard.
       if (filler) { if (this.character.mood === 'thinking') this.character.set('speaking'); }
       else if (this.character.mood !== 'dancing') this.character.set(this.answerPose);
       this.lastSaid = joins ? `${this.lastSaid} ${text}` : text;
-      this.mouth.say(text, this.lastSaid);
+      this.mouth.say(text, { caption: this.lastSaid, ...(mood ? { mood } : {}), ...(first && since !== undefined ? { by: since + SOUND_BY_MS } : {}) });
     },
     card: (c) => {
       this.showCard(c);
@@ -187,13 +198,39 @@ export class App {
     }
   }
 
-  /** Speech first, because that is what people notice. Then the language model. */
+  async startVoice(): Promise<void> {
+    if (!ownVoice(this.settings.get().voiceURI) || !this.settings.get().speak) return this.voice.stop();
+    if (!(await this.models.installed('voice'))) return this.voice.stop('missing');
+    if (this.voice.state === 'loading' || this.voice.state === 'ready') return;
+    this.guard.begin('voice');
+    this.voice.start();
+  }
+
+  private voiceChanged(): void {
+    if (this.voice.state !== 'loading') {
+      if (this.voice.state !== 'missing' && this.voice.state !== 'off') this.guard.end();
+      this.voiceSettled.splice(0).forEach((f) => f());
+    }
+    if (this.voice.state === 'ready') this.rehearse();
+    this.refreshStatus();
+  }
+  private voiceSettled: (() => void)[] = [];
+
+  /** The lines that fill a wait have to be there before the wait. */
+  private rehearse(): void {
+    this.mouth.rehearse(Object.values(FILLERS).flat());
+  }
+
+  /** Speech first, because that is what people notice. Then her voice, then the language model. */
   async startEverything(): Promise<void> {
     const crashed = this.guard.crashedDuring;
     if (crashed?.startsWith('brain:lfm') && this.settings.get().brain !== 'smol') {
       const lighter = await this.models.installed('smol');
       this.settings.set({ brain: lighter ? 'smol' : 'off' });
       this.caption(`The bigger thinking model closed the app last time, so ${lighter ? 'I switched to a lighter one' : 'chat is off for now. Settings has a lighter one to download'}.`);
+    } else if (crashed === 'voice' || ((crashed === 'running' || crashed?.startsWith('brain:')) && ownVoice(this.settings.get().voiceURI) && (await this.models.installed('voice')))) {
+      this.settings.set({ voiceURI: 'phone' });
+      this.caption('The phone ran out of room for my own voice last time, so I\'m borrowing the iPhone\'s. You can change it back in Settings.');
     } else if (crashed?.startsWith('brain:')) {
       this.settings.set({ brain: 'off', accelerator: 'cpu' });
       this.caption('Loading the thinking model closed the app last time, so chat is off for now. You can turn it on in Settings.');
@@ -203,7 +240,19 @@ export class App {
       this.refreshStatus();
     } else await this.startSpeech();
     if (!this.ears.engineReady && !this.speechError && (await this.models.installed('speech'))) await this.speechSettled();
+    await this.startVoice();
+    if (this.voice.state === 'loading') await new Promise<void>((r) => { this.voiceSettled.push(r); setTimeout(r, 60_000); });
     await this.startBrain();
+    this.watch();
+  }
+
+  /** Everything fits while loading, but can still be too much in use. Ten good minutes, or leaving normally, clears the note. */
+  private watching: ReturnType<typeof setTimeout> | undefined;
+  private watch(): void {
+    if (document.hidden) return;
+    this.guard.begin('running');
+    clearTimeout(this.watching);
+    this.watching = setTimeout(() => this.guard.end(), 600_000);
   }
 
   private settled: (() => void)[] = [];
@@ -324,6 +373,7 @@ export class App {
   }
 
   async openMic(): Promise<boolean> {
+    this.audioSession('auto');
     if (this.ears.mic === 'interrupted' && (await this.ears.resume())) return true;
     return this.ears.openMic();
   }
@@ -385,6 +435,7 @@ export class App {
       this.character.set(this.doing);
       return;
     }
+    if (!this.micResting && this.ears.mic !== 'live') this.audioSession('auto');
     this.character.rest(this.restMood());
     const mood = this.endMood;
     this.endMood = 'idle';
@@ -501,9 +552,10 @@ export class App {
     });
     $('ask').addEventListener('keydown', (e) => { if (e.key === 'Escape') this.showComposer(false); });
     // Phones allow sound only after a touch, so the first one is used for that.
-    addEventListener('click', () => { this.mouth.unlock(); unlockChime(); void this.keepAwake(); }, { once: true, capture: true });
+    addEventListener('click', () => { this.mouth.unlock(); void this.keepAwake(); }, { once: true, capture: true });
     addEventListener('pointerdown', () => { if (this.asleep) this.wakeUp(); this.touch(); });
     document.addEventListener('visibilitychange', () => void this.visibility());
+    addEventListener('pagehide', () => this.guard.end());
     addEventListener('online', () => { this.refreshStatus(); void this.refreshWeather(); });
     addEventListener('offline', () => this.refreshStatus());
   }
@@ -522,6 +574,7 @@ export class App {
     }
     this.character.start();
     this.character.set(this.restMood());
+    if (this.watching) this.watch();
     this.tick();
     this.timers.check();
     void this.keepAwake();
@@ -537,6 +590,9 @@ export class App {
     this.mouth.voiceURI = s.voiceURI;
     this.mouth.rate = s.voiceRate;
     this.mouth.silent = !s.speak || inQuietHours(s, new Date());
+    this.mouth.personality = s.personality;
+    if (changed.some((c) => c === 'voiceURI' || c === 'speak')) void this.startVoice();
+    if (changed.some((c) => c === 'voiceURI' || c === 'voiceRate' || c === 'personality')) this.rehearse();
     document.body.classList.toggle('calm', s.reduceMotion);
     $('character').setAttribute('aria-label', `Talk to ${s.name}`);
     document.title = s.name;
@@ -659,7 +715,9 @@ export class App {
     if (this.ears.mic === 'blocked') return show('Microphone access is off. Tap for help', () => this.openSettings('help-mic'), true);
     if (this.ears.engineReady && this.ears.mic !== 'live' && this.ears.mic !== 'starting') return show(this.micDetail ? `${this.micDetail}. Tap to resume` : 'Tap to start listening', () => void this.openMic().then(() => this.updateEars()), this.micDetail !== '');
     if (!this.ears.engineReady && this.guardedLoading()) return show('Waking up my ears', () => {});
+    if (this.voice.state === 'loading') return show('Warming up my voice', () => {});
     if (this.brain.state() === 'loading') return show('Warming up my thinking', () => {});
+    if (this.voice.state === 'missing') return show('My own voice isn\'t here yet. Tap to download', () => this.openSettings('own-voice'));
     if (this.google.expired() && !s.demo) return show('Gmail pass ran out. Tap to renew', () => this.openSettings('gmail'));
     if (s.demo) return show('Demo mode: sample tasks and email', () => this.openSettings('demo'));
     if (!navigator.onLine) return show('Offline. Voice and chat still work', () => {});

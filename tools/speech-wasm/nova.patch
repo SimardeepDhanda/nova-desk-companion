@@ -1,5 +1,5 @@
 diff --git a/wasm/wasm-common.cmake b/wasm/wasm-common.cmake
-index d96a001..49fd742 100644
+index d96a001..e72586f 100644
 --- a/wasm/wasm-common.cmake
 +++ b/wasm/wasm-common.cmake
 @@ -2,20 +2,14 @@
@@ -64,7 +64,7 @@ index d96a001..49fd742 100644
    SherpaOnnxCreateCircularBuffer
    SherpaOnnxDestroyCircularBuffer
    SherpaOnnxCircularBufferPush
-@@ -92,54 +67,7 @@ set(exported_functions
+@@ -92,54 +67,13 @@ set(exported_functions
    SherpaOnnxDestroySpeechSegment
    SherpaOnnxVoiceActivityDetectorReset
    SherpaOnnxVoiceActivityDetectorFlush
@@ -80,6 +80,12 @@ index d96a001..49fd742 100644
 -  SherpaOnnxOfflineSpeakerDiarizationResultSortByStartTime
 -  SherpaOnnxOfflineSpeakerDiarizationSetConfig
 -  #
++  SherpaOnnxCreateOfflineTts
++  SherpaOnnxDestroyOfflineTts
++  SherpaOnnxDestroyOfflineTtsGeneratedAudio
++  SherpaOnnxOfflineTtsGenerateWithConfig
++  SherpaOnnxOfflineTtsNumSpeakers
++  SherpaOnnxOfflineTtsSampleRate
    SherpaOnnxFileExists
 -  SherpaOnnxReadWave
 -  SherpaOnnxReadWaveFromBinaryData
@@ -119,14 +125,14 @@ index d96a001..49fd742 100644
    SherpaOnnxGetVersionStr
    SherpaOnnxGetOnnxruntimeVersionStr
  )
-@@ -151,9 +79,9 @@ endforeach()
+@@ -151,9 +85,9 @@ endforeach()
  list(JOIN mangled_exported_functions "," all_exported_functions)
  
  include_directories(${CMAKE_SOURCE_DIR})
 -set(MY_FLAGS " -sWASM_BIGINT=1 -s FORCE_FILESYSTEM=1 -s INITIAL_MEMORY=512MB -s ALLOW_MEMORY_GROWTH=1")
 -string(APPEND MY_FLAGS " -sSTACK_SIZE=10485760 ") # 10MB
 +set(MY_FLAGS " -sWASM_BIGINT=1 -s FORCE_FILESYSTEM=1 -s INITIAL_MEMORY=64MB -s ALLOW_MEMORY_GROWTH=1")
-+string(APPEND MY_FLAGS " -sSTACK_SIZE=5242880 ") # 10MB
++string(APPEND MY_FLAGS " -sSTACK_SIZE=5242880 ")
  string(APPEND MY_FLAGS " -sALLOW_TABLE_GROWTH ")
  string(APPEND MY_FLAGS " -sEXPORTED_FUNCTIONS=[_CopyHeap,_malloc,_free,${all_exported_functions}] ")
  string(APPEND MY_FLAGS " -sEXPORTED_RUNTIME_METHODS=['ccall','stringToUTF8','setValue','getValue','lengthBytesUTF8','UTF8ToString','HEAPU8','HEAP16','HEAP32','HEAPU32','HEAPF32','HEAPF64','addFunction','removeFunction','FS'] ")

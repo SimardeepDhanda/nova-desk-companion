@@ -1,0 +1,105 @@
+import type { Clip } from './clip';
+import type { FromVoice, ToVoice } from './tts.worker';
+import { speechProgram } from './wasm';
+
+export type OwnState = 'off' | 'missing' | 'loading' | 'ready' | 'slow' | 'error';
+export interface Wanted { clip: Promise<Clip | null>; cancel(): void }
+
+const GIVE_UP_MS = 7000;
+const KEEP = 36;
+const KEEP_SECONDS = 3.2;
+/** Slower than this and she could not keep up with her own sentences. */
+const TOO_SLOW = 0.95;
+
+/** Nova's own voice, made on this phone in its own worker. Short lines are kept, so common ones play at once. */
+export class OwnVoice {
+  state: OwnState = 'off';
+  error = '';
+  info: { initMs: number; heapMB: number; testMs: number; testAudioMs: number } | null = null;
+  private worker: Worker | null = null;
+  private next = 1;
+  private asked = new Map<number, (c: Clip | null) => void>();
+  private kept = new Map<string, Promise<Clip | null>>();
+
+  constructor(private base: string, private changed: () => void, private make: () => Worker = () => new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' })) {}
+
+  start(): void {
+    this.stop('loading');
+    const w = this.make();
+    this.worker = w;
+    w.onmessage = (e: MessageEvent<FromVoice>) => { if (this.worker === w) this.hear(e.data); };
+    w.onerror = (e) => { if (this.worker === w) this.fail(e.message || 'The voice stopped'); };
+    void speechProgram().then((program) => { if (this.worker === w) this.send({ type: 'init', base: this.base, program }); });
+  }
+
+  stop(state: OwnState = 'off'): void {
+    this.worker?.terminate();
+    this.worker = null;
+    this.info = null;
+    this.kept.clear();
+    for (const done of this.asked.values()) done(null);
+    this.asked.clear();
+    this.set(state);
+  }
+
+  private fail(why: string): void {
+    this.stop('error');
+    this.error = why;
+    this.changed();
+  }
+
+  private set(s: OwnState): void {
+    if (this.state === s) return;
+    this.state = s;
+    this.changed();
+  }
+
+  private hear(m: FromVoice): void {
+    if (m.type === 'failed') return this.fail(m.message);
+    if (m.type === 'ready') {
+      this.info = m;
+      return this.set(m.testAudioMs > 0 && m.testMs > m.testAudioMs * TOO_SLOW ? 'slow' : 'ready');
+    }
+    this.asked.get(m.id)?.(m.clip);
+    this.asked.delete(m.id);
+  }
+
+  private send(m: ToVoice): void {
+    this.worker?.postMessage(m);
+  }
+
+  /** `later` lines are only made when nothing else is waiting. */
+  line(text: string, speaker: number, speed: number, later = false): Wanted {
+    const pace = Math.round(speed * 50) / 50;
+    const key = `${speaker} ${pace} ${text}`;
+    const old = this.kept.get(key);
+    if (old) {
+      this.kept.delete(key);
+      this.kept.set(key, old);
+      return { clip: old, cancel: () => {} };
+    }
+    if (!this.worker) return { clip: Promise.resolve(null), cancel: () => {} };
+    const id = this.next++;
+    let finish: (c: Clip | null) => void = () => {};
+    const clip = new Promise<Clip | null>((r) => { finish = r; });
+    this.asked.set(id, finish);
+    if (!later) setTimeout(() => { if (this.asked.delete(id)) finish(null); }, GIVE_UP_MS);
+    this.send({ type: 'line', line: { id, text, speaker, speed: pace, later } });
+    if (later || text.length < 45) {
+      this.kept.set(key, clip);
+      void clip.then((c) => { if (this.kept.get(key) === clip && (!c || c.samples.length / c.rate > KEEP_SECONDS)) this.kept.delete(key); });
+      while (this.kept.size > KEEP) this.kept.delete(this.kept.keys().next().value!);
+    }
+    return { clip, cancel: () => {
+      if (!this.asked.delete(id)) return;
+      this.kept.delete(key);
+      this.send({ type: 'drop', ids: [id] });
+      finish(null);
+    } };
+  }
+
+  /** Makes lines ahead of time that have to come quickly. */
+  rehearse(lines: { text: string; speaker: number; speed: number }[]): void {
+    if (this.state === 'ready') for (const l of lines) this.line(l.text, l.speaker, l.speed, true);
+  }
+}

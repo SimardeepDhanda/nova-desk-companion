@@ -2,6 +2,7 @@
  * An iPhone closes a web app that uses too much memory, without telling it why. A note is written
  * before each heavy step and removed after it. If the same note is still there at two starts in a
  * row, that step probably closed the app, so Nova starts lighter instead of crashing again and again.
+ * The same goes for the first minutes of normal use, which is the step called "running".
  * Once is not enough, because closing the app by hand while it loads looks exactly the same.
  */
 const KEY = 'nova.loading';
