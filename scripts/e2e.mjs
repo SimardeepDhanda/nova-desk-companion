@@ -21,11 +21,13 @@ const server = createServer((req, res) => {
   // Served from a subfolder, as on GitHub Pages.
   const file = join(dist, path.replace(/^\/nova\//, '/').replace(/\/$/, '/index.html'));
   if (!serverUp || !path.startsWith('/nova/') || !file.startsWith(dist) || !existsSync(file)) return void res.writeHead(404).end();
-  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(readFileSync(file));
+  res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+  res.end(standIn && /(?:voice|tts)\.worker.*\.js$/.test(file) ? standIn + readFileSync(file, 'utf8') : readFileSync(file));
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const URL0 = `http://localhost:${server.address().port}/nova/`;
 
+let standIn = '';
 const only = process.argv[2]; // for example "voice,offline"
 const safari = only === 'safari';
 const results = [];
@@ -103,7 +105,7 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
       keys:async()=>{const b=new URL('/nova/models/',location.origin);const m=await(await fetch(new URL('manifest.json',b))).json();return Object.values(m.groups).flatMap((g)=>g.files.flatMap((f)=>f.parts.map((p)=>({url:new URL(p.path,b).toString()}))))}}}`;
     // Nova's offline copies would reach the workers without this stand-in, so they stay off here.
     await ctx.addInitScript(`${stand};if(navigator.serviceWorker)navigator.serviceWorker.register=()=>new Promise(()=>{});`);
-    await ctx.route(/(?:voice|tts)\.worker.*\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: `${stand};${await r.text()}` }); });
+    standIn = `${stand};`; // For the workers.
   }
   const page = ctx.pages()[0] ?? (await ctx.newPage());
   // Older Playwright versions poll with eval, which Nova's security policy rightly blocks.

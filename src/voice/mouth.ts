@@ -101,6 +101,14 @@ export class Mouth {
     for (const t of [...HESITATIONS, ...lines]) this.ask(t, delivery(t, undefined, this.personality), true);
   }
 
+  /** How long the opening of this reply takes to make, at the pace she really speaks. */
+  async timeOpening(text: string): Promise<number | null> {
+    const first = pieces(text, this.own?.opening?.())[0]!;
+    const t = performance.now();
+    const clip = await this.ask(first, delivery(first, undefined, this.personality))?.clip;
+    return clip ? performance.now() - t : null;
+  }
+
   say(text: string, { caption = text, mood, by = Infinity }: SayOptions = {}): void {
     const parts = this.ownReady() && !this.silent ? pieces(text, this.own?.opening?.()) : [text];
     parts.forEach((t, i) => {

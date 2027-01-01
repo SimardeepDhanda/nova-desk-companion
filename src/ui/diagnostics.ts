@@ -1,7 +1,7 @@
 import type { App } from './app';
 import type { ChatTurn } from '../core/assistant';
 import { systemPrompt } from '../core/persona';
-import { ownVoice, pieces } from '../voice/style';
+import { ownVoice } from '../voice/style';
 import { takeOpening, takeSentences } from '../core/text';
 import { h } from './dom';
 
@@ -80,14 +80,12 @@ export async function testHearing(app: App): Promise<{ ms: number; audioMs: numb
 /** How long the opening of a reply takes to make in Nova's own voice. Each text is new, so nothing comes from memory. */
 export async function testVoice(app: App): Promise<number | null> {
   if (!app.mouth.ownReady()) return null;
-  const speaker = ownVoice(app.settings.get().voiceURI)!.speaker;
-  const times: number[] = [];
   await app.voice.idle();
-  for (const word of ['cats', 'boats', 'planes', 'birds', 'clouds']) {
-    const text = pieces(`The little ${word} number ${++lines} go up and down because of the wind that blows all day.`, app.voice.opening())[0]!;
-    const t = performance.now();
-    if (!(await app.voice.line(text, speaker, 1).clip)) return null;
-    times.push(performance.now() - t);
+  const times: number[] = [];
+  for (const q of ['cats', 'boats', 'planes', 'birds', 'clouds']) {
+    const ms = await app.mouth.timeOpening(`The ${q} in round ${++lines} go up and down because of the wind that blows all day.`);
+    if (ms === null) return null;
+    times.push(ms);
   }
   return mid(times);
 }
