@@ -10,12 +10,12 @@ Target: a reply starts within 3 seconds of the end of your sentence.
 
 | Request | To the first sound of her own voice |
 |---|---|
-| "Hey Nova, what time is it?" | @TIME@ |
-| "Hey Nova, what's the weather like tomorrow?" (forecast already loaded) | @WEATHER@ |
-| "Hey Nova, how do airplanes fly?" (a real chat answer) | @CHAT@ |
-| Safari's engine, a typed chat question | @SCHAT@ |
-| Safari's engine, estimate for a spoken command | @SCMD@ |
-| Safari's engine, estimate for a spoken chat question | @SEST@ |
+| "Hey Nova, what time is it?" | 1.2 to 1.4 s |
+| "Hey Nova, what's the weather like tomorrow?" (forecast already loaded) | 1.2 s |
+| "Hey Nova, how do airplanes fly?" (a real chat answer) | 1.6 to 1.8 s |
+| Safari's engine, a typed chat question | 1.2 to 2.4 s over five runs |
+| Safari's engine, estimate for a spoken command | 2.0 to 2.1 s |
+| Safari's engine, estimate for a spoken chat question | 2.8 to 2.9 s |
 
 Nova starts thinking at your first short pause, and starts talking at the first natural break in her sentence. On a phone that makes speech slowly, that first piece is shorter. If the words are not ready after 2.35 seconds, she says something short first, such as "Hmm, let's see."
 
@@ -25,7 +25,7 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 
 | What | How | Result |
 |---|---|---|
-| Commands, tasks, email answers, timers, settings, safety rules | 178 automated tests | All pass |
+| Commands, tasks, email answers, timers, settings, safety rules | 182 automated tests | All pass |
 | Wake phrase | 48 synthetic voice clips played through a browser microphone | 47 of 48 heard, and 48 of 48 with added background noise |
 | Similar phrases, such as "Hey Noah" | 10 clips, with and without noise | No false wakes |
 | Understanding requests | 48 synthetic clips | 47 of 48 right |
@@ -36,9 +36,9 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 | Weather with no internet | A two hour old forecast | Says it is two hours old, then updates when the internet is back |
 | Waiting on the desk | Microphone on, nobody talking | No network traffic, about 8% of one processor core |
 | Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 56 in the newest Safari engine on a test server with no graphics card |
-| iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. Estimates over two runs: 0.8 to 1.0 s for a command, 1.5 to 2.1 s for chat. Starting up takes about 25 s |
+| iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. With her own voice, the estimate is 2.6 s for a command and 3.8 s for chat, with a "hmm" from 2.35 s to cover the wait. The newest engine is quicker |
 | New look | All 15 poses from the approved artwork, driven by real events | Tasks, weather and a focus session show the right poses in order |
-| Final check | The same tests on GitHub's servers | 151 of 151 automated tests, 40 of 40 in Chrome, 4 of 4 in each of the two Safari engines |
+| Final check | The same tests on GitHub's servers | 182 of 182 automated tests, 41 of 41 in Chrome, 5 of 5 in iOS 17's Safari engine, 5 of 5 in the newest |
 | Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored, an expired pass never reported as "no reply" |
 | Her own voice | 54 of her real lines made into speech, then written down by a separate speech recogniser | Every word right, apart from different spellings of the same sound |
