@@ -21,8 +21,9 @@ export async function capabilities(app: App): Promise<Row[]> {
   const own = ownVoice(app.settings.get().voiceURI);
   const phone = app.mouth.list().find((x) => x.uri === app.mouth.voiceURI) ?? app.mouth.list()[0];
   const why = { off: 'turned off', missing: 'not downloaded', loading: 'still loading', ready: '', slow: 'too slow on this phone', error: app.voice.error }[app.voice.state];
-  if (own) add('Nova\'s own voice', v ? `${own.name}, ready in ${(v.initMs / 1000).toFixed(1)} s, ${v.heapMB} MB${why ? `, but ${why}` : ''}` : why, app.mouth.ownReady());
-  if (!own || !app.mouth.ownReady()) add('iPhone voice', phone ? phone.name : 'None found, captions only', !!phone);
+  if (own) add('Nova\'s own voice', v ? `${own.name}, ready in ${(v.initMs / 1000).toFixed(1)} s, ${v.heapMB} MB${why ? `, but ${why}` : ''}` : why, app.voice.state === 'ready');
+  if (own && app.mouth.borrowed) add('Last time the iPhone\'s voice stood in', app.mouth.borrowed, false);
+  if (!own || app.voice.state !== 'ready') add('iPhone voice', phone ? phone.name : 'None found, captions only', !!phone);
   const gpu = (navigator as { gpu?: { requestAdapter(): Promise<{ features: Set<string> } | null> } }).gpu;
   const adapter = await gpu?.requestAdapter().catch(() => null);
   add('Graphics processor (WebGPU)', adapter ? `Yes${adapter.features.has('shader-f16') ? ', with 16-bit support' : ''}` : 'No, using the main processor');
@@ -79,7 +80,7 @@ export async function testHearing(app: App): Promise<{ ms: number; audioMs: numb
 
 /** How long the opening of a reply takes to make in Nova's own voice. Each text is new, so nothing comes from memory. */
 export async function testVoice(app: App): Promise<number | null> {
-  if (!app.mouth.ownReady()) return null;
+  if (app.voice.state !== 'ready') return null;
   await app.voice.idle();
   const times: number[] = [];
   for (const q of ['cats', 'boats', 'planes', 'birds', 'clouds']) {

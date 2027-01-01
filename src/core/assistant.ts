@@ -7,8 +7,8 @@ import type { Settings } from './settings';
 import { capitalize, clean, joinList, takeOpening, takeSentences } from './text';
 import { hourIn, isoDay, speakDate, speakDuration, speakTime } from './time';
 import { BREAK_SECONDS, FOCUS_SECONDS, type Timer, type TimerBox } from './timers';
-import type { Task, TaskService } from './todoist';
-import type { Card, Intent, Mood, Reply, TaskRange } from './types';
+import { findTasks, type Task, type TaskService } from './todoist';
+import type { Card, Intent, Mood, Reply, TaskAction, TaskRange } from './types';
 import { weatherReply, type Weather } from './weather';
 
 export interface ChatTurn { role: 'system' | 'user' | 'assistant'; content: string }
@@ -39,7 +39,6 @@ export interface Services {
   timers: TimerBox;
   tasks: () => TaskService | null;
   mail: () => MailService | null;
-  mailExpired: () => boolean;
   brain: Brain;
   now?: () => Date;
   random?: () => number;
@@ -55,10 +54,16 @@ export const CHAT_GIVE_UP_MS = 9000;
 const MAX_CHAT_SENTENCES = 3;
 const PENDING_MS = 30_000;
 
+/** A change to a task that has been asked for. `agreed` once the person has said yes to it. */
+interface Edit { action: TaskAction; to: string; agreed: boolean }
+
 type Pending =
   | { kind: 'task_text'; reminder: boolean }
   | { kind: 'confirm_task'; text: string; reminder: boolean }
   | { kind: 'timer_length' }
+  | { kind: 'edit'; edit: Edit; task: Task }
+  | { kind: 'which'; edit: Edit; tasks: Task[] }
+  | { kind: 'edit_to'; edit: Edit; task: Task }
   | { kind: 'mail'; q: MailQuestion };
 
 /** An answer the model has begun before it is certain that the person has finished talking. */
@@ -75,6 +80,10 @@ export class Assistant {
   private history: ChatTurn[] = [];
   private draft: Draft | null = null;
   private lastAdded: { text: string; at: number } | null = null;
+  /** The tasks that were just talked about, for "it" and "the first one". */
+  private shown: { tasks: Task[]; at: number } = { tasks: [], at: 0 };
+  private lastEdit: { at: number; say: string; back: (sv: TaskService, signal: AbortSignal) => Promise<unknown> } | null = null;
+  private topic: { type: 'list_tasks' | 'get_weather'; at: number } | null = null;
 
   constructor(private sv: Services, private stage: Stage) {
     this.now = sv.now ?? (() => new Date());
@@ -100,6 +109,7 @@ export class Assistant {
     this.dropDraft();
     this.history = [];
     this.pending = null;
+    this.topic = null;
   }
 
   /**
@@ -158,12 +168,35 @@ export class Assistant {
     try {
       const pending = this.takePending();
       let intent = route(raw, s.wakePhrase, fromVoice).intent;
+      const picked = pending ? this.taskFollowUp(pending, intent, raw) : null;
+      if (picked) {
+        label = 'followup';
+        this.dropDraft();
+        armFiller('tasks');
+        const r = typeof picked === 'function' ? await picked(ctl.signal) : picked;
+        clearTimeout(fillerTimer);
+        if (ctl.signal.aborted) return label;
+        this.stage.card(r.card ?? null);
+        say(r.say, false, false, r.mood);
+        this.stage.end({ expectReply: r.expectReply ?? false, mood: r.mood ?? 'idle' });
+        return label;
+      }
+      intent = this.sameTopic(intent, s.wakePhrase);
       const follow = pending ? this.followUp(pending, intent, raw, s.wakePhrase, fromVoice) : null;
       if (follow) {
         label = 'followup';
         intent = follow;
       } else {
         label = intent.type;
+      }
+      // "I finished my homework" is a task only if there is one like it. Otherwise it is just talk.
+      let found: Reply | null = null;
+      if (intent.type === 'edit_task' && !intent.sure) {
+        armFiller('tasks');
+        found = this.sv.tasks() ? await this.editTask(intent, ctl.signal) : null;
+        clearTimeout(fillerTimer);
+        if (ctl.signal.aborted) return label;
+        if (!found) intent = { type: 'chat', text: intent.text };
       }
       if (intent.type === 'chat') {
         usesDraft = true;
@@ -176,7 +209,7 @@ export class Assistant {
       }
       this.dropDraft();
       const confirmed = follow?.type === 'add_task' && pending?.kind === 'confirm_task';
-      const reply = await this.answer(intent, fromVoice, confirmed, armFiller, ctl.signal);
+      const reply = found ?? await this.answer(intent, fromVoice, confirmed, armFiller, ctl.signal);
       clearTimeout(fillerTimer);
       if (ctl.signal.aborted) return label;
       if (reply) {
@@ -224,6 +257,8 @@ export class Assistant {
         const r = route(`start a ${clean(raw).replace(/^for\s+/, '')} timer`, wake, voice).intent;
         return r.type === 'start_timer' ? r : null;
       }
+      default:
+        return null;
       case 'mail':
         return free ? { type: 'mail', ...p.q, who: clean(free).replace(/^(?:from|the one (?:from|with)|with|at)\s+/, '') } : null;
     }
@@ -265,6 +300,12 @@ export class Assistant {
         return this.listTasks(i.range, slow, signal);
       case 'add_task':
         return this.addTask(i.text, i.reminder, voice, confirmed, slow, signal);
+      case 'edit_task':
+        if (!this.sv.tasks()) return { say: 'Todoist isn\'t connected yet. You can add your token in Settings.', mood: 'confused' };
+        slow('tasks');
+        return this.editTask(i, signal);
+      case 'undo':
+        return this.undo(slow, signal);
       case 'mail':
         return this.mail({ kind: i.kind, who: i.who, topic: i.topic }, slow, signal);
       case 'brief':
@@ -275,7 +316,7 @@ export class Assistant {
         return this.ask({ kind: 'mail', q: { kind: 'reply_check', who: '', topic: '' } }, 'Who should I look for?');
       case 'unsupported':
         if (i.what === 'mail_write') return { say: 'I can only read your email. I can\'t send, delete or change anything.' };
-        if (i.what === 'task_write') return { say: 'I can read tasks and add new ones, but I can\'t change or finish them yet.' };
+        if (i.what === 'all_tasks') return { say: 'I only change one task at a time, so nothing gets lost by mistake. Which one?' };
         return { say: 'I can\'t do that one yet.', mood: 'confused' };
       case 'smalltalk':
         if (i.key === 'morning') return this.brief(slow, signal);
@@ -333,6 +374,7 @@ export class Assistant {
     slow('tasks');
     this.stage.mood('organizing');
     const tasks = await sv.list(range, signal);
+    this.shown = { tasks, at: this.now().getTime() };
     const pre = sv.demo ? 'In the sample list, ' : '';
     const when = { today: 'for today', overdue: 'overdue', tomorrow: 'for tomorrow', upcoming: 'in the next week' }[range];
     if (!tasks.length) return { say: capitalize(`${pre}${range === 'overdue' ? 'nothing is overdue. Nice!' : `there's nothing ${when}.`}`), mood: 'happy', card: this.taskCard(range, tasks, sv.demo) };
@@ -365,6 +407,7 @@ export class Assistant {
       this.lastAdded = null;
       throw e;
     }
+    this.shown = { tasks: [task], at: now };
     const due = task.day ? ` for ${this.dayWord(task.day)}${task.time ? ` at ${task.time}` : ''}` : '';
     const where = sv.demo ? ' to the sample list' : '';
     const note = reminder ? ' It\'s a task with a date, not an alarm.' : '';
@@ -372,6 +415,124 @@ export class Assistant {
       say: `Added "${task.content}"${where}${due}.${reminder && task.day ? note : ''}`, mood: 'happy',
       card: { kind: 'tasks', title: 'Added', demo: sv.demo, source: sv.demo ? 'Sample tasks, not your Todoist' : 'Confirmed by Todoist', rows: [{ main: task.content, sub: task.day ? capitalize(`${this.dayWord(task.day)}${task.time ? `, ${task.time}` : ''}`) : 'No date' }] },
     };
+  }
+
+  /** "What about tomorrow?" right after the weather or the tasks is about the same thing. */
+  private sameTopic(i: Intent, wake: string): Intent {
+    const now = this.now().getTime();
+    const t = this.topic;
+    const day = i.type === 'chat' ? /^(?:and |so |ok(?:ay)? )*(?:what about |how about |and for |for )?(today|tomorrow|this week|next week|overdue)(?: then)?$/.exec(clean(i.text)) : null;
+    if (day && t && now - t.at < 90_000) i = route(t.type === 'get_weather' ? `weather ${day[1]}` : `tasks ${day[1]}`, wake).intent;
+    this.topic = i.type === 'get_weather' || i.type === 'list_tasks' ? { type: i.type, at: now } : null;
+    return i;
+  }
+
+  /** Answers to "Delete this?", "Which one?" and "To when?". Anything else falls through to a fresh request. */
+  private taskFollowUp(p: Pending, i: Intent, raw: string): Reply | ((signal: AbortSignal) => Promise<Reply>) | null {
+    if (p.kind !== 'edit' && p.kind !== 'which' && p.kind !== 'edit_to') return null;
+    if (i.type === 'no' || i.type === 'stop') return { say: 'Okay, I left it alone.' };
+    if (p.kind === 'edit') return i.type === 'yes' ? (signal) => this.apply(p.task, { ...p.edit, agreed: true }, signal) : null;
+    if (p.kind === 'edit_to') return i.type === 'chat' || i.type === 'get_date' ? (signal) => this.apply(p.task, { ...p.edit, to: clean(raw).replace(/^(?:to|on|for|make it|move it to)\s+/, '') }, signal) : null;
+    if (i.type !== 'chat' && i.type !== 'edit_task') return null;
+    const t = this.pointed(clean(raw), p.tasks) ?? findTasks(p.tasks, i.type === 'chat' ? i.text : i.name)[0]?.task;
+    return t ? (signal) => this.apply(t, p.edit, signal) : null;
+  }
+
+  /** "It", "the second one", "the last one". */
+  private pointed(said: string, tasks: Task[]): Task | undefined {
+    const n = /^(?:the )?(?:(first|1st|1|one)|(second|2nd|2|two)|(third|3rd|3|three)|(fourth|4th|4|four)|(fifth|5th|5|five)|(last))(?: one| task)?$/.exec(said);
+    if (n) return n[6] ? tasks.at(-1) : tasks[n.slice(1, 6).findIndex(Boolean)];
+    return tasks.length === 1 && /^(?:|it|that|this|that one|this one|that task|this task)$/.test(said) ? tasks[0] : undefined;
+  }
+
+  private async editTask(i: Extract<Intent, { type: 'edit_task' }>, signal: AbortSignal): Promise<Reply | null> {
+    const sv = this.sv.tasks()!;
+    const edit: Edit = { action: i.action, to: i.to, agreed: false };
+    const recent = this.now().getTime() - this.shown.at < 3 * 60_000 ? this.shown.tasks : [];
+    const pointed = this.pointed(i.name, recent);
+    if (pointed) return this.apply(pointed, edit, signal);
+    if (/^(?:|it|that|this|that one|this one)$/.test(i.name)) {
+      if (!i.sure) return null;
+      if (recent.length > 1) return { ...this.ask({ kind: 'which', edit, tasks: recent }, 'Which one?'), card: this.pickCard(recent) };
+      return { say: 'Which task? Tell me its name, like "finish the laundry task".', mood: 'confused' };
+    }
+    this.stage.mood('organizing');
+    const all = await sv.all(signal);
+    const found = findTasks(all, i.name);
+    if (!found.length) return i.sure ? { say: `I couldn't find a task like "${i.name}".`, mood: 'confused' } : null;
+    const best = found.filter((x) => x.score === found[0]!.score);
+    // The same words in several tasks: a full match, or one she has just read out, wins.
+    const exact = best.filter((x) => clean(x.task.content) === clean(i.name));
+    const near = best.filter((x) => recent.some((r) => r.id === x.task.id));
+    const pick = exact.length === 1 ? exact[0]! : near.length === 1 ? near[0]! : best.length === 1 ? best[0]! : null;
+    if (!pick) {
+      const few = best.slice(0, 4).map((x) => x.task);
+      return { ...this.ask({ kind: 'which', edit, tasks: few }, `Which one: ${few.slice(0, 3).map((t) => t.content).join(', or ')}?`), card: this.pickCard(few) };
+    }
+    // Only part of the name fitted, so check before touching anything.
+    if (pick.score < 0.99) return this.ask({ kind: 'edit', edit, task: pick.task }, `Do you mean "${pick.task.content}"?`);
+    return this.apply(pick.task, edit, signal);
+  }
+
+  private pickCard(tasks: Task[]): Card {
+    return { ...this.taskCard('upcoming', tasks, this.sv.tasks()?.demo ?? false), title: 'Which one?' };
+  }
+
+  /** Carries out one change. Deleting, and moving a repeating task, can't be taken back, so those always ask first. */
+  private async apply(task: Task, edit: Edit, signal: AbortSignal): Promise<Reply> {
+    const sv = this.sv.tasks();
+    if (!sv) return { say: 'Todoist isn\'t connected yet. You can add your token in Settings.', mood: 'confused' };
+    const name = `"${task.content}"`;
+    if ((edit.action === 'move' || edit.action === 'rename') && !edit.to) return this.ask({ kind: 'edit_to', edit, task }, edit.action === 'move' ? `When should ${name} be?` : `What should ${name} be called?`);
+    if (!edit.agreed && edit.action === 'delete') return this.ask({ kind: 'edit', edit, task }, `Delete ${name} for good?`);
+    if (!edit.agreed && edit.action === 'move' && task.recurring) return this.ask({ kind: 'edit', edit, task }, `${name} repeats, and moving it will stop that. Move it anyway?`);
+    this.stage.mood(edit.action === 'done' || edit.action === 'delete' ? 'organizing' : 'writing');
+    const at = this.now().getTime();
+    const card = (title: string, t: Task): Card => ({ kind: 'tasks', title, demo: sv.demo, source: sv.demo ? 'Sample tasks, not your Todoist' : 'Confirmed by Todoist', rows: [{ main: t.content, ...(title === 'Deleted' || title === 'Done' ? {} : { sub: t.day ? capitalize(`${this.dayWord(t.day)}${t.time ? `, ${t.time}` : ''}`) : 'No date' }) }] });
+    const sample = sv.demo ? ' in the sample list' : '';
+    this.lastEdit = null;
+    try {
+      switch (edit.action) {
+        case 'done':
+          await sv.finish(task.id, signal);
+          this.shown = { tasks: [task], at };
+          if (!task.recurring) this.lastEdit = { at, say: `Okay, ${name} is back on your list.`, back: (s, g) => s.reopen(task.id, g) };
+          return { say: `${this.lines.pick('done', ['Done!', 'Nice work!', 'Yay!'])} ${name} is ticked off${sample}.${task.recurring ? ' It will come back next time.' : ''}`, mood: 'happy', card: card('Done', task) };
+        case 'delete':
+          await sv.remove(task.id, signal);
+          this.shown = { tasks: [], at: 0 };
+          return { say: `Okay, ${name} is gone${sample}.`, mood: 'idle', card: card('Deleted', task) };
+        case 'move': {
+          // "Move it to Friday" keeps the time it already had.
+          const timed = /\d\s*(?:am|pm|:)|\bat \d|\b(?:noon|midnight|morning|afternoon|evening|tonight)\b|no (?:due )?date/i.test(edit.to);
+          const due = /\bno (?:due )?date\b/.test(edit.to) ? 'no date' : task.time && !timed ? `${edit.to} at ${task.time}` : edit.to;
+          const t = await sv.change(task.id, { due }, signal);
+          this.shown = { tasks: [t], at };
+          if (!task.recurring) this.lastEdit = { at, say: `Okay, ${name} is back where it was.`, back: (s, g) => s.change(task.id, { due: task.day ? `${task.day}${task.time ? ` at ${task.time}` : ''}` : 'no date' }, g) };
+          return { say: t.day ? `Moved "${t.content}" to ${this.dayWord(t.day)}${t.time ? ` at ${t.time}` : ''}${sample}.` : `"${t.content}" has no date now${sample}.`, mood: 'happy', card: card('Moved', t) };
+        }
+        case 'rename': {
+          const t = await sv.change(task.id, { content: capitalize(edit.to) }, signal);
+          this.shown = { tasks: [t], at };
+          this.lastEdit = { at, say: `Okay, it's called ${name} again.`, back: (s, g) => s.change(task.id, { content: task.content }, g) };
+          return { say: `Okay, it's called "${t.content}" now${sample}.`, mood: 'happy', card: card('Renamed', t) };
+        }
+      }
+    } catch (e) {
+      if (e instanceof ServiceError && (e.kind === 'timeout' || e.kind === 'offline' || e.kind === 'server')) return { say: 'I couldn\'t confirm that it saved. Check Todoist before you try again.', mood: 'error' };
+      if (e instanceof ServiceError && e.kind === 'bad_request') return { say: edit.action === 'move' ? `Todoist didn't understand "${edit.to}" as a date.` : 'Todoist wouldn\'t accept that change.', mood: 'confused' };
+      throw e;
+    }
+  }
+
+  private async undo(slow: (k: keyof typeof FILLERS) => void, signal: AbortSignal): Promise<Reply> {
+    const sv = this.sv.tasks();
+    const l = this.lastEdit;
+    if (!sv || !l || this.now().getTime() - l.at > 10 * 60_000) return { say: 'There\'s nothing I can undo.', mood: 'confused' };
+    slow('tasks');
+    this.lastEdit = null;
+    await l.back(sv, signal);
+    return { say: l.say, mood: 'happy' };
   }
 
   private dayWord(day: string): string {
@@ -384,11 +545,7 @@ export class Assistant {
 
   private async mail(q: MailQuestion, slow: (k: keyof typeof FILLERS) => void, signal: AbortSignal): Promise<Reply> {
     const sv = this.sv.mail();
-    if (!sv) {
-      return this.sv.mailExpired()
-        ? { say: 'My Gmail pass ran out. Tap Connect Gmail in Settings and ask me again.', mood: 'error' }
-        : { say: 'Gmail isn\'t connected yet. You can sign in from Settings.', mood: 'confused' };
-    }
+    if (!sv) return { say: 'Gmail isn\'t connected yet. Settings shows how, and you only do it once.', mood: 'confused' };
     slow('mail');
     this.stage.mood('reading');
     const who = resolveAlias(q.who, this.sv.settings().vocabulary);

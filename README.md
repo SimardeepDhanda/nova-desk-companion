@@ -20,7 +20,9 @@ You need an iPhone 11 or newer with about 1 GB free. Nova is tested in the Safar
 8. Nova has her own voice, made on the phone. To try another, open Settings > Listening and voice > Voice. Each one plays a sample.
 9. In Nova's settings, tap **Run speed test**. It shows whether replies start within 3 seconds on your phone.
 
-After that, tap Nova once each time you open the app. iPhones only turn on the microphone and sound after a tap.
+After a reply she keeps listening for a few seconds, so you can carry on without the wake phrase. Say thanks when you are done.
+
+Tap Nova once each time you open the app. iPhones only turn on the microphone and sound after a tap.
 
 Then go through the [iPhone checklist](docs/IPHONE_CHECKLIST.md).
 
@@ -43,28 +45,29 @@ A microphone only works on a secure (`https://`) address, so the files have to b
 
 In Todoist, open Settings > Integrations > Developer and copy the API token. In Nova, open Settings > Todoist, paste it and tap Connect.
 
-Nova can read tasks and add new ones. She has no code to complete, edit or delete a task. She only says a task was added after Todoist confirms it. If the connection drops halfway she tells you to check, and does not try again, so you never get duplicates.
+Nova can read, add, finish, move, rename and delete tasks:
 
-"Remember on this phone" is off at first, so Nova forgets the token when the app closes. Turning it on keeps the token in the app's storage, which is weaker than a password manager: anyone who can unlock the phone could use it.
+- "Add a task to call the dentist tomorrow at 3"
+- "Mark call the dentist as done", then "undo that" if it was a mistake
+- "Move the dentist to Friday"
+- "Rename buy milk to buy oat milk"
+- "Delete the dentist task"
+
+She always asks before deleting, and changes one task at a time. She only says something was saved after Todoist confirms it. If the connection drops halfway she tells you to check, and does not try again, so you never get duplicates.
+
+"Remember on this phone" keeps the token in the app's storage, which is weaker than a password manager: anyone who can unlock the phone could use it. Turn it off and Nova forgets the token when the app closes.
 
 ## Connect Gmail
 
-This takes about ten minutes, once, on a computer. It is free and needs no card.
+Once, about five minutes, on a computer. It is free and stays connected. Open `gmail.html` on your Nova site, for example `https://YOUR-NAME.github.io/nova-desk-companion/gmail.html`, and follow the steps there. They end with a square code to scan with the phone.
 
-1. Go to [console.cloud.google.com](https://console.cloud.google.com), create a project, and enable the **Gmail API**.
-2. Open Google Auth Platform. Choose **External**, leave it in **Testing**, and add your own address as a test user.
-3. Under Data access, add only `https://www.googleapis.com/auth/gmail.readonly`.
-4. Under Clients, create a client of type **Web application**. In "Authorised redirect URIs", paste the address shown in Nova's Settings under Gmail. It ends in `auth.html`.
-5. Copy the client ID into Nova and tap **Connect Gmail**. Google warns that the app is not verified. That is expected, because it is your own app.
+How it works: Google lets a browser app read mail for only an hour at a time. So the page helps you make a tiny script in your own Google account, which passes your mail to Nova.
 
-If sign-in ends in a Safari page instead of returning to Nova, tap **Copy sign-in pass** there, go back to Nova, and tap **Paste sign-in pass**.
-
-Things to know:
-
-- **The connection lasts about an hour**, then Nova asks you to sign in again. Longer access needs a secret stored on a server, and this app has no server.
-- Google recommends a server-based sign-in over the simpler one used here. The pass is kept in memory only and is gone when the app closes.
-- Nova can only read. The permission does not allow sending, deleting or changing mail, and no code for it exists.
+- **Nova can only read.** The script asks Google for the `gmail.readonly` permission and nothing else, so Google itself refuses sending, deleting and changing. Emails she reads stay unread.
+- **The script answers only to a long random key.** The key is made on your computer and kept on your phone. Treat the code like a password: whoever has it can read your mail. On the phone it is as safe as the Todoist token above.
+- **To cut Nova off**, delete the script at [script.google.com](https://script.google.com), or remove it under [your Google account's connections](https://myaccount.google.com/connections).
 - Email is never given to the thinking model. Nova searches and quotes, so she cannot make up an interview time, and text inside an email cannot give her instructions.
+- Work and school accounts may not allow scripts like this.
 
 ## What works without internet
 
@@ -106,6 +109,6 @@ npm run build && npm run e2e   # drives the built app in Chrome with a fake micr
 npm run lint
 ```
 
-Tests use made-up accounts. `.env.example` lists the optional starting values: name, wake phrase, model, city and Google client ID. `src/core` holds commands and services, `src/voice` hearing and speech, `src/brain` the model, `src/ui` the screen.
+Tests use made-up accounts. `.env.example` lists the optional starting values: name, wake phrase, model and city. `src/core` holds commands and services, `src/voice` hearing and speech, `src/brain` the model, `src/ui` the screen.
 
 Status and test results: [docs/STATUS.md](docs/STATUS.md). The speech engine's build steps: [tools/speech-wasm](tools/speech-wasm/README.md).

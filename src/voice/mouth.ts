@@ -52,6 +52,8 @@ export class Mouth {
   private active = false;
   private generation = 0;
   private hummed = 0;
+  /** Why the iPhone's voice last stood in for hers. */
+  borrowed = '';
   voiceURI = '';
   rate = 1.05;
   silent = false;
@@ -71,7 +73,8 @@ export class Mouth {
 
   /** True when the next line will be in Nova's own voice. */
   ownReady(): boolean {
-    return !!ownVoice(this.voiceURI) && this.own?.state === 'ready';
+    // While it loads, her lines wait for it. The caption is there at once.
+    return !!ownVoice(this.voiceURI) && (this.own?.state === 'ready' || this.own?.state === 'loading');
   }
 
   speaking(): boolean {
@@ -168,7 +171,10 @@ export class Mouth {
     if (mine !== this.generation) return;
     const out = clip ? await speaker() : null;
     if (mine !== this.generation) return;
-    if (!clip || !out) return this.phone(item, mine);
+    if (!clip || !out) {
+      this.borrowed = clip ? 'the phone did not allow sound' : 'the words were not ready in time';
+      return this.phone(item, mine);
+    }
     this.play(out, clip, item.how, mine, /[.!?]["')\]]*$/.test(item.text), () => void this.next());
   }
 

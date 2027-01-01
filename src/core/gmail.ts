@@ -1,11 +1,5 @@
+import type { MailLink } from './mailLink';
 import { requestJson, ServiceError, type Fetcher } from './http';
-
-/**
- * Read-only Gmail. This file is the only place in the app that talks to Gmail, `read` is the only
- * function that does so, and `read` can only make GET requests to three endpoints.
- */
-const ROOT = 'https://gmail.googleapis.com/gmail/v1/users/me/';
-const ALLOWED = /^(?:messages\?[^/]*|messages\/[\w-]+\?format=full|threads\/[\w-]+\?format=full)$/;
 
 export interface MailMessage {
   id: string;
@@ -109,27 +103,36 @@ export function toMessage(m: ApiMessage): MailMessage {
   };
 }
 
+/**
+ * Read-only Gmail. This is the only place in the app that talks to Gmail, through the owner's own small script.
+ * Two questions exist, "search" and "thread", and the script has no answer to any other.
+ */
 export class Gmail implements MailService {
   readonly demo = false;
-  constructor(private token: () => string | null, private fetcher: Fetcher = (u, i) => fetch(u, i)) {}
+  constructor(private link: () => MailLink | null, private fetcher: Fetcher = (u, i) => fetch(u, i)) {}
 
-  private read<T>(path: string, signal?: AbortSignal): Promise<T> {
-    if (!ALLOWED.test(path)) throw new Error('Blocked: not a read-only Gmail request');
-    const t = this.token();
-    if (!t) return Promise.reject(new ServiceError('auth', 'Gmail is not connected'));
-    return requestJson<T>(this.fetcher, ROOT + path, { method: 'GET', headers: { Authorization: `Bearer ${t}` } }, 7000, signal);
+  private async ask<T>(question: { ask: 'hello' } | { ask: 'search'; query: string; max: number } | { ask: 'thread'; id: string }, signal?: AbortSignal): Promise<T> {
+    const l = this.link();
+    if (!l) throw new ServiceError('auth', 'Gmail is not connected');
+    // Plain text, because Google's scripts do not answer the extra check that browsers make before sending JSON.
+    const r = await requestJson<{ ok?: T; error?: string } | null>(this.fetcher, l.url, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key: l.key, ...question }),
+    }, 15_000, signal);
+    if (r?.error === 'key') throw new ServiceError('auth', 'The key was refused');
+    if (!r || r.ok === undefined) throw new ServiceError('server', 'Gmail did not answer');
+    return r.ok;
+  }
+
+  async check(signal?: AbortSignal): Promise<void> {
+    await this.ask({ ask: 'hello' }, signal);
   }
 
   async search(query: string, max = 5, signal?: AbortSignal): Promise<MailMessage[]> {
-    const q = new URLSearchParams({ q: query, maxResults: String(max) });
-    const r = await this.read<{ messages?: { id: string }[] }>(`messages?${q}`, signal);
-    const full = await Promise.all((r.messages ?? []).slice(0, max).map((m) => this.read<ApiMessage>(`messages/${m.id}?format=full`, signal)));
-    return full.map(toMessage).sort((a, b) => b.receivedAt - a.receivedAt);
+    return (await this.ask<ApiMessage[]>({ ask: 'search', query, max }, signal)).map(toMessage).sort((a, b) => b.receivedAt - a.receivedAt);
   }
 
   async thread(id: string, signal?: AbortSignal): Promise<MailMessage[]> {
-    const r = await this.read<{ messages?: ApiMessage[] }>(`threads/${id}?format=full`, signal);
-    return (r.messages ?? []).map(toMessage).sort((a, b) => a.receivedAt - b.receivedAt);
+    return (await this.ask<ApiMessage[]>({ ask: 'thread', id }, signal)).map(toMessage).sort((a, b) => a.receivedAt - b.receivedAt);
   }
 }
 

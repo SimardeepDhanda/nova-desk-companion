@@ -3,8 +3,8 @@ import { Assistant, timerDone, type Stage } from '../core/assistant';
 import { LocalBrain, type ModelId } from '../brain/brain';
 import { CrashGuard } from '../brain/guard';
 import { DemoMail } from '../core/demoMail';
-import { finish, TokenHolder } from '../core/googleAuth';
 import { Gmail } from '../core/gmail';
+import { readLink } from '../core/mailLink';
 import { route } from '../core/intents';
 import { ModelStore } from '../core/models';
 import { FILLERS, systemPrompt } from '../core/persona';
@@ -29,13 +29,15 @@ export interface Latency { what: string; ms: number; filler: boolean; voice: boo
 
 /** When there has to be a sound after a request, even if it is only "hmm". */
 const SOUND_BY_MS = 2350;
+/** How many chats in a row can go on without the wake phrase. Commands always can. */
+const MAX_FOLLOWS = 8;
 
 /** Connects the character, the ears, the voice and the assistant. */
 export class App {
   readonly base = new URL('./', location.href.split(/[?#]/)[0]).toString();
   readonly settings = new SettingsStore();
   readonly todoistToken = new SecretBox('nova.todoist');
-  readonly google = new TokenHolder();
+  readonly mailLink = new SecretBox('nova.gmail');
   readonly models = new ModelStore(this.base);
   readonly guard = new CrashGuard();
   readonly brain = new LocalBrain(this.models, this.guard, () => this.refreshStatus());
@@ -60,6 +62,12 @@ export class App {
   private asleep = false;
   private endMood: Mood = 'idle';
   private expectReply = false;
+  /** Listening for a follow-up, with no wake phrase, so some care is needed about what counts. */
+  private follow = false;
+  private follows = 0;
+  /** The person has said thanks or goodbye, so the conversation is over. */
+  private closing = false;
+  private cardTimer: ReturnType<typeof setTimeout> | undefined;
   private lastSaid = '';
   /** How Nova stands while she gives this answer: beside its card, or just talking. */
   private answerPose: Mood = 'speaking';
@@ -112,8 +120,7 @@ export class App {
     this.assistant = new Assistant({
       settings: S, weather: this.weather, timers: this.timers, brain: this.brain,
       tasks: () => (S().demo ? this.demoTasks : this.todoistToken.get() ? new Todoist(() => this.todoistToken.get()) : null),
-      mail: () => (S().demo ? this.demoMail : this.google.get() ? new Gmail(() => this.google.get()) : null),
-      mailExpired: () => this.google.expired(),
+      mail: () => (S().demo ? this.demoMail : readLink(this.mailLink.get()) ? new Gmail(() => readLink(this.mailLink.get())) : null),
     }, this.stage);
 
     this.bind();
@@ -123,7 +130,6 @@ export class App {
     this.timers.check();
     this.drawTimer();
     this.touch();
-    this.takeSignIn();
     void this.refreshWeather();
   }
 
@@ -200,10 +206,32 @@ export class App {
 
   async startVoice(): Promise<void> {
     if (!ownVoice(this.settings.get().voiceURI) || !this.settings.get().speak) return this.voice.stop();
-    if (!(await this.models.installed('voice'))) return this.voice.stop('missing');
+    if (!(await this.models.installed('voice'))) {
+      this.voice.stop('missing');
+      return void this.fetchVoice();
+    }
     if (this.voice.state === 'loading' || this.voice.state === 'ready') return;
     this.guard.begin('voice');
     this.voice.start();
+  }
+
+  /** Phones that were set up before she had a voice, or lost it, get it without being asked. 0 to 1 while it comes. */
+  private voiceComing: number | null = null;
+  private async fetchVoice(): Promise<void> {
+    if (this.voiceComing !== null || !navigator.onLine || !this.settings.get().setupDone || !(await this.models.installed('speech')) || !(await this.models.group('voice'))) return;
+    this.voiceComing = 0;
+    try {
+      await this.models.install('voice', (a, b) => {
+        const was = Math.floor((this.voiceComing ?? 0) * 100);
+        this.voiceComing = a / b;
+        if (Math.floor((a / b) * 100) !== was) this.refreshStatus();
+      });
+      this.voiceComing = null;
+      await this.startVoice();
+    } catch {
+      this.voiceComing = null; // The note on screen offers it again, and so does the next start.
+      this.refreshStatus();
+    }
   }
 
   private voiceChanged(): void {
@@ -292,6 +320,8 @@ export class App {
         this.wakeUp();
         this.assistant.cancel();
         this.listening = true;
+        this.follow = false;
+        this.follows = 0;
         this.you('');
         this.caption('');
         // A startled blink first if she was asleep. She is already listening behind it.
@@ -308,6 +338,7 @@ export class App {
         this.touch();
         return;
       case 'heard':
+        if (this.follow && m.final && !this.meant(m.text)) return this.stopListening();
         this.you(m.text);
         if (!m.final) {
           if (m.text.split(' ').length < 3) return; // "What" is only the start of a question.
@@ -320,12 +351,25 @@ export class App {
         void this.ask(m.text, true, m.sinceSpeechEndMs);
         return;
       case 'nothing':
-        this.listening = false;
-        this.expectReply = false;
-        this.character.set(this.restMood());
-        this.drawMic();
-        return;
+        return this.stopListening();
     }
+  }
+
+  private stopListening(): void {
+    this.listening = false;
+    this.expectReply = false;
+    this.follow = false;
+    this.character.set(this.restMood());
+    this.drawMic();
+  }
+
+  /** In a follow-up, a stray "yeah" or a long chat in the room should not get an answer. */
+  private meant(text: string): boolean {
+    const { type } = route(text, this.settings.get().wakePhrase).intent;
+    if (this.assistant.awaitingReply()) return true;
+    if (type === 'yes' || type === 'no') return false;
+    if (type !== 'chat') return true;
+    return this.follows < MAX_FOLLOWS && text.trim().includes(' ');
   }
 
   async ask(text: string, voice: boolean, waited = 0): Promise<void> {
@@ -341,7 +385,11 @@ export class App {
     this.character.set('thinking');
     const m = { what: 'chat', since: performance.now() - waited, voice };
     this.measuring = m;
-    m.what = route(text, this.settings.get().wakePhrase).intent.type;
+    const intent = route(text, this.settings.get().wakePhrase).intent;
+    m.what = intent.type;
+    this.follows = this.follow && intent.type === 'chat' ? this.follows + 1 : 0;
+    this.follow = false;
+    this.closing = intent.type === 'no' || intent.type === 'stop' || (intent.type === 'smalltalk' && ['thanks', 'bye', 'night'].includes(intent.key));
     await this.assistant.handle(text, voice, waited);
     this.drawTimer();
     void this.refreshWeather();
@@ -353,6 +401,7 @@ export class App {
     if (this.mouth.speaking() || this.assistant.busy()) {
       this.assistant.cancel();
       this.expectReply = false;
+      this.closing = true; // Stopped by hand, so no waiting for a follow-up.
       this.endMood = 'idle';
       this.mouth.stop();
       this.character.set(this.restMood());
@@ -368,6 +417,7 @@ export class App {
     if (this.muted) return this.caption('I\'m muted. Tap the microphone button first.');
     if (!this.ears.engineReady) return this.showComposer(true);
     this.micResting = false;
+    this.follows = 0;
     if (this.ears.mic !== 'live' && !(await this.openMic())) return this.showComposer(true);
     this.beginListening();
   }
@@ -378,11 +428,17 @@ export class App {
     return this.ears.openMic();
   }
 
-  private beginListening(): void {
+  private beginListening(follow = false, mood: Mood = 'idle'): void {
     this.listening = true;
-    this.you('');
-    this.caption('');
-    this.character.set('listening');
+    this.follow = follow;
+    if (!follow) { // The answer stays readable while she waits for more.
+      this.you('');
+      this.caption('');
+    }
+    // A smile or a dance gets its moment first. She is already listening behind it.
+    const moment = !follow ? 0 : mood === 'dancing' ? 3300 : mood === 'idle' ? 0 : 1000;
+    if (moment) setTimeout(() => { if (this.listening && this.follow) this.character.set('listening'); }, moment);
+    else this.character.set('listening');
     this.ears.gate(false);
     this.ears.mode('listen');
     this.drawMic();
@@ -435,6 +491,7 @@ export class App {
       this.character.set(this.doing);
       return;
     }
+    this.putCardAway(this.expectReply ? 15_000 : 0);
     if (!this.micResting && this.ears.mic !== 'live') this.audioSession('auto');
     this.character.rest(this.restMood());
     const mood = this.endMood;
@@ -442,7 +499,7 @@ export class App {
     if (mood === 'dancing') this.character.react('dancing', 3600);
     else if (mood === 'happy' || mood === 'confused' || mood === 'error') this.character.react(mood, 1700);
     else this.character.set(this.restMood());
-    const again = this.expectReply || (this.settings.get().keepListening && mood !== 'error');
+    const again = this.expectReply || (this.settings.get().keepListening && !this.closing && !this.asleep && (this.ears.mic === 'live' || this.micResting));
     this.expectReply = false;
     // Leave the tail of her own voice out of the microphone.
     setTimeout(async () => {
@@ -454,7 +511,7 @@ export class App {
         if (this.mouth.speaking() || this.assistant.busy()) return;
       }
       this.ears.gate(false);
-      if (again && !this.muted && this.ears.engineReady && this.ears.mic === 'live') this.beginListening();
+      if (again && !this.muted && this.ears.engineReady && this.ears.mic === 'live') this.beginListening(true, mood);
       else this.updateEars();
     }, 300);
   }
@@ -538,6 +595,7 @@ export class App {
     $('btn-type').addEventListener('click', () => this.showComposer($('composer').hidden !== false));
     $('btn-settings').append(icon('gear'));
     $('btn-settings').addEventListener('click', () => this.openSettings());
+    for (const e of ['pointerdown', 'scroll'] as const) $('card').addEventListener(e, () => this.putCardAway(12_000), { passive: true });
     $('corner-right').addEventListener('click', () => void this.ask('what is the weather today', false));
     $('timer').addEventListener('click', () => void this.ask('how much time is left', false));
     $('status').addEventListener('click', () => this.statusAction());
@@ -565,6 +623,7 @@ export class App {
       this.guard.end(); // Leaving while something loads is not a crash.
       this.character.stop();
       this.assistant.cancel();
+      this.closing = true;
       this.mouth.stop();
       if (this.listening) {
         this.listening = false;
@@ -662,7 +721,16 @@ export class App {
     el.setAttribute('aria-label', `Weather: ${d.temp} degrees`);
   }
 
+  /** A card leaves by itself: long enough to read, and longer for one that is being touched. */
+  private putCardAway(ms = 0): void {
+    clearTimeout(this.cardTimer);
+    const el = $('card');
+    const read = 3500 + el.querySelectorAll('li').length * 500 + (el.querySelector('ul')?.textContent?.length ?? 0) * 20;
+    if (!el.hidden) this.cardTimer = setTimeout(() => (this.mouth.speaking() || this.assistant.busy() ? undefined : this.showCard(null)), ms || Math.min(14_000, read));
+  }
+
   showCard(c: Card | null): void {
+    clearTimeout(this.cardTimer);
     const el = $('card');
     document.body.classList.toggle('with-card', !!c);
     el.hidden = !c;
@@ -717,31 +785,14 @@ export class App {
     if (!this.ears.engineReady && this.guardedLoading()) return show('Waking up my ears', () => {});
     if (this.voice.state === 'loading') return show('Warming up my voice', () => {});
     if (this.brain.state() === 'loading') return show('Warming up my thinking', () => {});
-    if (this.voice.state === 'missing') return show('My own voice isn\'t here yet. Tap to download', () => this.openSettings('own-voice'));
-    if (this.google.expired() && !s.demo) return show('Gmail pass ran out. Tap to renew', () => this.openSettings('gmail'));
+    if (this.voiceComing !== null) return show(`Getting my own voice: ${Math.floor(this.voiceComing * 100)}%`, () => {});
+    if (this.voice.state === 'missing') return show('My own voice isn\'t here yet. Tap to download', () => void this.fetchVoice());
+    if (s.speak && (this.voice.state === 'error' || this.voice.state === 'slow')) return show('This is the iPhone\'s voice. Tap to try mine again', () => void this.startVoice(), true);
     if (s.demo) return show('Demo mode: sample tasks and email', () => this.openSettings('demo'));
     if (!navigator.onLine) return show('Offline. Voice and chat still work', () => {});
     el.hidden = true;
   }
   private guardedLoading(): boolean {
     return !this.speechInfo && !this.speechError;
-  }
-
-  private takeSignIn(): void {
-    const f = sessionStorage.getItem('nova.google.fragment');
-    if (!f) return;
-    sessionStorage.removeItem('nova.google.fragment');
-    this.acceptPass(f);
-  }
-  acceptPass(text: string): string {
-    const r = finish(text, localStorage);
-    if (r.ok) {
-      this.google.set(r.token);
-      this.settings.set({ demo: false });
-      this.refreshStatus();
-      this.caption('Gmail is connected. I can read it, and nothing else.');
-      return '';
-    }
-    return { state: 'That pass was not made by this app. Start again with Connect Gmail.', scope: 'Gmail reading was not ticked on Google\'s page. Try again and tick the box.', denied: 'Google sign-in was cancelled.', format: 'That does not look like a sign-in pass.', expired: 'That pass is too old. Connect again.' }[r.reason];
   }
 }

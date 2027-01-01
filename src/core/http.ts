@@ -33,7 +33,8 @@ export async function requestJson<T>(fetcher: Fetcher, url: string, init: Reques
       if (res.status >= 500) throw new ServiceError('server', `Service error ${res.status}`, res.status);
       throw new ServiceError('bad_request', `Request refused (${res.status})`, res.status);
     }
-    return (await res.json()) as T;
+    const body = await res.text(); // Finishing and deleting answer with nothing at all.
+    return (body ? JSON.parse(body) : null) as T;
   } catch (e) {
     if (e instanceof ServiceError) throw e;
     if (signal?.aborted) throw e;

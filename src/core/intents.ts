@@ -1,4 +1,4 @@
-import type { FactTopic, Intent, MailKind, Routed, SmallTalkKey, TaskRange } from './types';
+import type { FactTopic, Intent, MailKind, Routed, SmallTalkKey, TaskAction, TaskRange } from './types';
 import { clean, stripWake, wordsToNumbers } from './text';
 
 const done = (intent: Intent): Routed => ({ intent, complete: true });
@@ -169,6 +169,46 @@ function addTask(t: string): Routed | null {
   return null;
 }
 
+const WHEN = /^(?:(?:on|for|by|due|at) )*(?:the )?(?:today|tonight|tomorrow|(?:this |next |every )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week(?:end)?|month|year|morning|evening)|(?:this )?(?:afternoon|noon|midnight)|no (?:due )?date|later|in (?:\d+|an?|one|two|three|four|five|six|seven|ten) (?:days?|weeks?|months?|hours?)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\d)/;
+const ASK = '(?:please |can you |could you |would you |i want to |i want you to |i need you to |let\'s |go ahead and |actually |and |then |also )*';
+const LIST = /\s+(?:from|off|on|in|of)\s+(?:my |the )?(?:to ?do list|to ?dos?|task list|tasks|todoist(?: app| list)?|list)$/;
+
+/** The name of a task, without the words around it. */
+const taskName = (s: string) => s.replace(LIST, '')
+  .replace(/^(?:off )?(?:my |the |that |this )?(?:todoist )?(?:tasks?|to ?dos?|to do)(?: (?:called|named|that says|about|to|for))?\s+/, '')
+  .replace(/\s+(?:todoist )?(?:task|to ?do|off)$/, '').replace(/^(?:my|the)\s+/, '').trim();
+
+/** Finishing, deleting, moving and renaming. `sure` is false for words that could also be a chat. */
+function editTask(t: string): Routed | null {
+  if (MAIL.test(t) && !TASK.test(t)) return null;
+  const about = TASK.test(t) || LIST.test(t);
+  const mk = (action: TaskAction, name: string, to = '', sure = about): Routed => {
+    const n = taskName(name);
+    if (/^(?:all|everything|all of (?:it|them)|all (?:my |the |of my )?(?:tasks?|to ?dos?))$/.test(n) || /^(?:all|every)\b/.test(name)) return done({ type: 'unsupported', what: 'all_tasks' });
+    return open({ type: 'edit_task', action, name: /^(?:task|tasks|to ?do)$/.test(n) ? '' : n, to: to.trim(), sure, text: t });
+  };
+  let m = new RegExp(`^${ASK}(?:mark|set|check|tick)\\s+(.+?)\\s+(?:as |off as |to )?(?:done|complete|completed|finished|off)$`).exec(t);
+  if (m) return mk('done', m[1]!, '', true);
+  m = new RegExp(`^${ASK}(?:check off|tick off|cross off|complete|close)\\s+(.+)$`).exec(t);
+  if (m) return mk('done', m[1]!);
+  m = /^(?:i |i've |i have |i'm |i am )(?:just |already )?(?:finished|completed|done with|did)\s+(.+)$/.exec(t) ?? (about ? new RegExp(`^${ASK}finish\\s+(.+)$`).exec(t) : null);
+  if (m) return mk('done', m[1]!);
+  m = new RegExp(`^${ASK}(?:delete|remove|erase|get rid of|take)\\s+(.+)$`).exec(t);
+  if (m && (about || !/^\S*\s*take\b/.test(t))) return mk('delete', m[1]!);
+  m = new RegExp(`^${ASK}rename\\s+(.+?)\\s+(?:to|as)\\s+(.+)$`).exec(t) ?? new RegExp(`^${ASK}change the name of\\s+(.+?)\\s+to\\s+(.+)$`).exec(t);
+  if (m) return mk('rename', m[1]!, m[2]!, true);
+  m = new RegExp(`^${ASK}(?:change|move|set|push) the (?:due )?(?:date|day|time|deadline) (?:of|for|on)\\s+(.+?)\\s+to\\s+(.+)$`).exec(t);
+  if (m) return mk('move', m[1]!, m[2]!, true);
+  m = new RegExp(`^${ASK}(?:move|reschedule|push|postpone|bump|delay|change|switch|shift|set|make)\\s+(.+?)(?:\\s+back)?\\s+(?:to|until|till|for|due)\\s+(.+)$`).exec(t);
+  // "Move the dentist to Friday". Anything that is not a date is a new name, if this is about a task.
+  if (m && !/\b(?:timer|alarm)\b/.test(t)) {
+    if (WHEN.test(m[2]!)) return mk('move', m[1]!, m[2]!.replace(/^(?:due |on |for )+/, ''));
+    if (about && /^(?:change|switch)\b/.test(t.replace(new RegExp(`^${ASK}`), ''))) return mk('rename', m[1]!, m[2]!);
+  }
+  if (about && new RegExp(`^${ASK}(?:change|edit|move|reschedule|update|modify)\\b`).test(t)) return mk('move', t.replace(new RegExp(`^${ASK}(?:change|edit|move|reschedule|update|modify)\\s*`), ''));
+  return null;
+}
+
 const STOPWORDS = new Set(
   ('a an the my me i did do does have has had any is are was were get got hear heard back from about for of to in on at with and or ' +
     'reply replied respond responded response replies answer answered email emails mail mails message messages inbox gmail unread new latest recent most last ' +
@@ -265,7 +305,9 @@ export function route(raw: string, wakePhrase = 'Hey Nova', fromVoice = false): 
   const add = addTask(original.replace(/\s+(?:please)$/, ''));
   if (add) return add;
 
-  if (/\b(?:complete|finish|delete|remove|tick off|check off|mark|reschedule|move|edit|change|rename)\b/.test(t) && TASK.test(t)) return done({ type: 'unsupported', what: 'task_write' });
+  if (/^(?:undo|undo (?:that|it)|put (?:it|that) back|change it back|bring (?:it|that) back)$/.test(t)) return done({ type: 'undo' });
+  const edit = editTask(original.replace(TRAILING, ''));
+  if (edit) return edit;
 
   const m = mail(t);
   if (m) return m;

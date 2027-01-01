@@ -26,9 +26,10 @@ export interface Settings {
   brain: 'auto' | 'lfm' | 'smol' | 'off';
   accelerator: 'cpu' | 'gpu';
   demo: boolean;
-  googleClientId: string;
   reduceMotion: boolean;
   setupDone: boolean;
+  /** Which set of starting values this phone has already been given. */
+  rev: number;
 }
 
 /** Starting values from an optional .env.local file. Everything can be changed later in Settings. */
@@ -57,14 +58,14 @@ export const DEFAULTS: Settings = {
   quietEnd: '07:00',
   quietEnabled: false,
   confirmVoiceTasks: true,
-  keepListening: false,
+  keepListening: true,
   micOffWhileTalking: false,
   brain: (['auto', 'lfm', 'smol', 'off'] as const).find((b) => b === env.VITE_MODEL) ?? 'auto',
   accelerator: 'cpu',
   demo: false,
-  googleClientId: env.VITE_GOOGLE_CLIENT_ID ?? '',
   reduceMotion: false,
   setupDone: false,
+  rev: 2,
 };
 
 const KEY = 'nova.settings.v1';
@@ -81,6 +82,12 @@ export class SettingsStore {
   private read(): Partial<Settings> {
     try {
       const raw = JSON.parse(this.storage.getItem(KEY) ?? '{}') as Record<string, unknown>;
+      // Follow-ups without the wake phrase, and her own voice, for phones set up before.
+      if (raw.rev !== DEFAULTS.rev) {
+        delete raw.keepListening;
+        delete raw.rev;
+        if (raw.voiceURI === 'phone') delete raw.voiceURI;
+      }
       const out: Record<string, unknown> = {};
       for (const [k, d] of Object.entries(DEFAULTS)) {
         const v = raw[k];

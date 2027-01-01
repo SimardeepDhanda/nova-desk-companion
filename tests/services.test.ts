@@ -1,11 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SettingsStore, SecretBox, inQuietHours, DEFAULTS } from '../src/core/settings';
 import { TimerBox } from '../src/core/timers';
-import { DemoTasks, Todoist, toTask } from '../src/core/todoist';
+import { DemoTasks, findTasks, Todoist, toTask } from '../src/core/todoist';
 import { Weather, weatherReply } from '../src/core/weather';
 import { speakDuration, clockFormat, speakTime } from '../src/core/time';
 import { requestJson } from '../src/core/http';
-import { beginUrl, finish, GMAIL_SCOPE, makePass, TokenHolder } from '../src/core/googleAuth';
 import { MemoryStore, json } from './helpers';
 
 const forecast = {
@@ -22,6 +21,14 @@ describe('settings', () => {
     expect(v.voiceRate).toBe(DEFAULTS.voiceRate);
     expect(v.latitude).toBe(5);
     expect(v).not.toHaveProperty('bogus');
+  });
+  it('gives phones from before her own voice and follow-ups, once', () => {
+    const s = new MemoryStore();
+    s.setItem('nova.settings.v1', JSON.stringify({ voiceURI: 'phone', keepListening: false, name: 'Nova', setupDone: true }));
+    const a = new SettingsStore(s);
+    expect(a.get()).toMatchObject({ voiceURI: '', keepListening: true, setupDone: true });
+    a.set({ voiceURI: 'phone', keepListening: false });
+    expect(new SettingsStore(s).get()).toMatchObject({ voiceURI: 'phone', keepListening: false });
   });
   it('writes a token to disk only when asked', () => {
     const s = new MemoryStore();
@@ -155,6 +162,28 @@ describe('Todoist', () => {
     await expect(new Todoist(() => 'tok', g).add('x')).rejects.toMatchObject({ kind: 'server' });
     expect(g).toHaveBeenCalledTimes(1);
   });
+  it('finishes, reopens, deletes and changes one task, each with one call', async () => {
+    const calls: [string, string, unknown][] = [];
+    const t = new Todoist(() => 'tok', async (u, i) => {
+      calls.push([i!.method!, u.replace('https://api.todoist.com/api/v1', ''), i!.body ? JSON.parse(i!.body as string) : null]);
+      return u.endsWith('/x7') && i!.method === 'POST' ? json({ id: 'x7', content: 'Buy oat milk', due: { date: '2027-01-02' } }) : new Response(null, { status: 204 });
+    });
+    await t.finish('x7');
+    await t.reopen('x7');
+    await t.remove('x7');
+    expect(await t.change('x7', { content: 'Buy oat milk', due: 'friday' })).toMatchObject({ content: 'Buy oat milk', day: '2027-01-02' });
+    expect(calls).toEqual([['POST', '/tasks/x7/close', null], ['POST', '/tasks/x7/reopen', null], ['DELETE', '/tasks/x7', null], ['POST', '/tasks/x7', { content: 'Buy oat milk', due_string: 'friday' }]]);
+    await expect(t.remove('../projects/1')).rejects.toMatchObject({ kind: 'bad_request' });
+    expect(calls).toHaveLength(4);
+  });
+  it('finds the task that was meant, even when misheard', () => {
+    const list = ['Call the dentist', 'Call mom', 'Buy milk', 'Send portfolio link to Priya'].map((content, i) => toTask({ id: String(i), content }));
+    const best = (q: string) => findTasks(list, q)[0]?.task.content;
+    expect(best('dentist')).toBe('Call the dentist');
+    expect(best('the portfolo one')).toBe('Send portfolio link to Priya');
+    expect(best('my homework')).toBeUndefined();
+    expect(best('the task')).toBeUndefined();
+  });
   it('does not call out without a token', async () => {
     const f = vi.fn();
     await expect(new Todoist(() => '', f).list('today')).rejects.toMatchObject({ kind: 'auth' });
@@ -165,44 +194,4 @@ describe('Todoist', () => {
     expect((await new DemoTasks().list('overdue')).length).toBe(1);
   });
   it('accepts a task with no date', () => expect(toTask({ id: '1', content: 'a', due: null })).toMatchObject({ day: null, time: null }));
-});
-
-describe('Google sign-in', () => {
-  const frag = (state: string, scope = GMAIL_SCOPE) => `#access_token=ya29.x&token_type=Bearer&expires_in=3599&state=${state}&scope=${encodeURIComponent(scope)}`;
-  const setup = () => {
-    const store = new MemoryStore();
-    const url = new URL(beginUrl('id.apps.googleusercontent.com', 'https://me.github.io/nova/', store));
-    return { store, url, state: url.searchParams.get('state')! };
-  };
-  it('asks for read-only access and nothing else', () => {
-    const { url } = setup();
-    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/gmail.readonly');
-    expect(url.searchParams.get('redirect_uri')).toBe('https://me.github.io/nova/auth.html');
-    expect(url.toString()).not.toMatch(/secret|gmail\.(?:modify|send|compose)|mail\.google\.com/);
-  });
-  it('accepts only its own sign-in, once', () => {
-    const { store, state } = setup();
-    expect(finish(frag('wrong'), store)).toEqual({ ok: false, reason: 'state' });
-    expect(finish(frag(state), store)).toMatchObject({ ok: true, token: { value: 'ya29.x' } });
-    expect(finish(frag(state), store)).toEqual({ ok: false, reason: 'state' });
-  });
-  it('accepts a copied pass, but not a stale one', () => {
-    const a = setup();
-    expect(finish(makePass(frag(a.state)), a.store).ok).toBe(true);
-    const b = setup();
-    expect(finish(makePass(frag(b.state), Date.now() - 2 * 3_600_000), b.store)).toEqual({ ok: false, reason: 'expired' });
-    expect(finish('hello', b.store)).toEqual({ ok: false, reason: 'format' });
-  });
-  it('refuses when the Gmail box was left unticked', () => {
-    const { store, state } = setup();
-    expect(finish(frag(state, 'openid'), store)).toEqual({ ok: false, reason: 'scope' });
-  });
-  it('stops using a token when it runs out', () => {
-    const h = new TokenHolder();
-    h.set({ value: 'x', expiresAt: Date.now() + 1000 });
-    expect(h.get()).toBe('x');
-    h.set({ value: 'x', expiresAt: Date.now() - 1 });
-    expect(h.get()).toBeNull();
-    expect(h.expired()).toBe(true);
-  });
 });

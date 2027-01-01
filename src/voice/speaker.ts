@@ -26,6 +26,7 @@ export async function speaker(): Promise<AudioContext | null> {
   }
   const c = own as AudioContext | null;
   if (!c) return null;
-  if (c.state !== 'running') await Promise.race([c.resume().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
+  // An iPhone can need a moment to hand the sound back, for example after the microphone.
+  for (let i = 0; i < 3 && (c.state as string) !== 'running'; i++) await Promise.race([c.resume().catch(() => {}), new Promise((r) => setTimeout(r, 400))]);
   return (c.state as string) === 'running' ? c : null;
 }

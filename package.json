@@ -23,7 +23,8 @@
   "homepage": "https://github.com/SimardeepDhanda/nova-desk-companion#readme",
   "dependencies": {
     "@wllama/wllama": "^4.1.0",
-    "@wllama/wllama-compat": "^4.1.0"
+    "@wllama/wllama-compat": "^4.1.0",
+    "qrcode-generator": "^2.0.4"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

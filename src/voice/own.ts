@@ -6,11 +6,11 @@ import { speechProgram } from './wasm';
 export type OwnState = 'off' | 'missing' | 'loading' | 'ready' | 'slow' | 'error';
 export interface Wanted { clip: Promise<Clip | null>; cancel(): void }
 
-const GIVE_UP_MS = 7000;
+const GIVE_UP_MS = 12_000;
 const KEEP = 36;
 const KEEP_SECONDS = 3.2;
 /** Slower than this and she could not keep up with her own sentences. */
-const TOO_SLOW = 0.95;
+const TOO_SLOW = 1.5;
 
 /** Nova's own voice, made on this phone in its own worker. Short lines are kept, so common ones play at once. */
 export class OwnVoice {

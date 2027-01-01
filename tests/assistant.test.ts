@@ -1,11 +1,12 @@
 import { takeOpening } from '../src/core/text';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Assistant, CHAT_GIVE_UP_MS, FILLER_MS, forSpeech, resolveAlias, timerDone, type Brain, type ChatTurn, type Services } from '../src/core/assistant';
+import { ServiceError } from '../src/core/http';
 import { DemoMail } from '../src/core/demoMail';
 import type { MailMessage, MailService } from '../src/core/gmail';
 import type { Settings } from '../src/core/settings';
 import { TimerBox } from '../src/core/timers';
-import { Todoist, type TaskService } from '../src/core/todoist';
+import { Todoist, type Task, type TaskService } from '../src/core/todoist';
 import { Weather } from '../src/core/weather';
 import { FakeStage, json, MemoryStore, settings } from './helpers';
 
@@ -26,17 +27,20 @@ class FakeBrain implements Brain {
   }
 }
 
-function make(o: { s?: Partial<Settings>; tasks?: TaskService | null; mail?: MailService | null; brain?: FakeBrain; weather?: Weather; expired?: boolean } = {}) {
+function make(o: { s?: Partial<Settings>; tasks?: TaskService | null; mail?: MailService | null; brain?: FakeBrain; weather?: Weather } = {}) {
   const stage = new FakeStage();
   const brain = o.brain ?? new FakeBrain();
   const timers = new TimerBox(() => {}, new MemoryStore());
   const s = settings(o.s);
   const sv: Services = {
-    settings: () => s, timers, brain, tasks: () => o.tasks ?? null, mail: () => o.mail ?? null, mailExpired: () => o.expired ?? false,
+    settings: () => s, timers, brain, tasks: () => o.tasks ?? null, mail: () => o.mail ?? null,
     weather: o.weather ?? new Weather(async () => { throw new TypeError('offline'); }, new MemoryStore()), now: () => NOW, random: () => 0,
   };
   return { a: new Assistant(sv, stage), stage, brain, timers };
 }
+
+const never = async () => { throw new Error('Not in this test'); };
+const none: TaskService = { demo: true, list: async () => [], all: async () => [], add: never, finish: never, reopen: never, remove: never, change: never };
 
 const tasksThat = (f: (u: string, i?: RequestInit) => Promise<Response>) => new Todoist(() => 't', f);
 
@@ -105,11 +109,11 @@ describe('tasks', () => {
     expect(stage.said[0]).toContain('reconnect');
   });
   it('says when nothing is connected', async () => {
-    const { a, stage } = make({ expired: true });
+    const { a, stage } = make();
     await a.handle('what tasks do I have today', false);
     await a.handle('did I hear back from Brightwell', false);
     expect(stage.said[0]).toContain("isn't connected");
-    expect(stage.said[1]).toContain('ran out');
+    expect(stage.said[1]).toContain("isn't connected");
   });
 });
 
@@ -120,7 +124,7 @@ describe('email text cannot give orders', () => {
   };
   it.each(['What time is my interview with Brightwell?', 'Read my latest email from Brightwell', 'Do I have unread emails from Brightwell?', 'Did Brightwell reply?'])('%s', async (q) => {
     const add = vi.fn();
-    const { a, stage, brain, timers } = make({ mail: new DemoMail(() => NOW.getTime(), () => [evil]), tasks: { demo: true, list: async () => [], add } });
+    const { a, stage, brain, timers } = make({ mail: new DemoMail(() => NOW.getTime(), () => [evil]), tasks: { ...none, add } });
     await a.handle(q, false);
     expect(add).not.toHaveBeenCalled();
     expect(timers.next()).toBeNull();
@@ -227,7 +231,7 @@ describe('conversation', () => {
     expect(stage.said).toEqual(['They feel safe.']);
   });
   it('never guesses at tasks, email or an answer to its own question', async () => {
-    const { a, brain } = make({ tasks: { demo: true, list: async () => [], add: async () => { throw new Error('no'); } } });
+    const { a, brain } = make({ tasks: { ...none, add: async () => { throw new Error('no'); } } });
     a.guess('add a task to call sam');
     a.guess('did i hear back from sam');
     await a.handle('add a task', true);
@@ -254,4 +258,88 @@ it('starts the break after a focus session', () => {
   expect(timerDone({ id: '1', label: 'focus', seconds: 1500, endsAt: 0, phase: 'focus' }, 0, t)).toContain('break');
   expect(t.next()!.phase).toBe('break');
   t.clear();
+});
+
+describe('changing tasks', () => {
+  const box = (...names: string[]) => {
+    const calls: string[] = [];
+    const d = (day: number) => `2026-12-${31 - day}`;
+    let list: Task[] = names.map((content, i) => ({ id: String(i), content, priority: 1, day: d(0), time: content === 'Dentist' ? '3:00 PM' : null, dueText: null, recurring: content === 'Water plants' }));
+    const sv: TaskService = {
+      ...none, demo: false, list: async () => list, all: async () => list,
+      finish: async (id) => { calls.push(`finish ${id}`); list = list.filter((t) => t.id !== id); },
+      reopen: async (id) => { calls.push(`reopen ${id}`); },
+      remove: async (id) => { calls.push(`remove ${id}`); },
+      change: async (id, to) => { calls.push(`change ${id} ${JSON.stringify(to)}`); return { ...list.find((t) => t.id === id)!, ...(to.content ? { content: to.content } : {}), ...(to.due ? { day: '2027-01-01' } : {}) }; },
+    };
+    return { sv, calls };
+  };
+  it('finishes a task and can take it back', async () => {
+    const { sv, calls } = box('Buy milk', 'Call mom');
+    const { a, stage } = make({ tasks: sv });
+    await a.handle('mark buy milk as done', true);
+    await a.handle('undo that', true);
+    expect(calls).toEqual(['finish 0', 'reopen 0']);
+    expect(stage.said.at(-1)).toContain('back on your list');
+  });
+  it('always asks before deleting, and only yes deletes', async () => {
+    const { sv, calls } = box('Buy milk');
+    const { a, stage } = make({ tasks: sv });
+    await a.handle('delete the buy milk task', true);
+    expect(stage.said.at(-1)).toBe('Delete "Buy milk" for good?');
+    await a.handle('no', true);
+    await a.handle('yes', true);
+    await a.handle('remove buy milk from my list', true);
+    await a.handle('what time is it', true);
+    await a.handle('yes', true);
+    expect(calls).toEqual([]);
+    await a.handle('delete the buy milk task', true);
+    await a.handle('yes', true);
+    expect(calls).toEqual(['remove 0']);
+  });
+  it('moves a task and keeps its time', async () => {
+    const { sv, calls } = box('Dentist');
+    const { a } = make({ tasks: sv });
+    await a.handle('move the dentist to tomorrow', true);
+    await a.handle('move the dentist to friday at 5', true);
+    expect(calls).toEqual(['change 0 {"due":"tomorrow at 3:00 PM"}', 'change 0 {"due":"friday at 5"}']);
+  });
+  it('asks before moving a task that repeats', async () => {
+    const { sv, calls } = box('Water plants');
+    const { a, stage } = make({ tasks: sv });
+    await a.handle('move water plants to tomorrow', true);
+    expect(calls).toEqual([]);
+    expect(stage.said.at(-1)).toContain('repeats');
+  });
+  it('asks which one, and understands "the second one" and "it"', async () => {
+    const { sv, calls } = box('Call mom', 'Call the bank', 'Buy milk');
+    const { a, stage } = make({ tasks: sv });
+    await a.handle('complete the call task', true);
+    expect(stage.said.at(-1)).toMatch(/^Which one/);
+    await a.handle('the second one', true);
+    await a.handle('rename buy milk to buy oat milk', true);
+    await a.handle('mark it as done', true);
+    expect(calls).toEqual(['finish 1', 'change 2 {"content":"Buy oat milk"}', 'finish 2']);
+  });
+  it('leaves ordinary talk alone', async () => {
+    const { sv, calls } = box('Buy milk');
+    const { a, brain } = make({ tasks: sv });
+    await a.handle('I finished my homework', true);
+    expect(calls).toEqual([]);
+    expect(brain.seen).toHaveLength(1);
+  });
+  it('never claims a change that was not confirmed', async () => {
+    const { sv } = box('Buy milk');
+    const { a, stage } = make({ tasks: { ...sv, finish: async () => { throw new ServiceError('timeout', 'x'); } } });
+    await a.handle('mark buy milk as done', true);
+    expect(stage.said.at(-1)).toContain("couldn't confirm");
+  });
+  it('carries on with the same topic', async () => {
+    const { sv } = box('Buy milk');
+    const ranges: string[] = [];
+    const { a } = make({ tasks: { ...sv, list: async (r) => { ranges.push(r); return []; } } });
+    await a.handle('what tasks do I have today', true);
+    await a.handle('what about tomorrow', true);
+    expect(ranges).toEqual(['today', 'tomorrow']);
+  });
 });

@@ -3,6 +3,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { Gmail, htmlToText, parseFrom, removeQuoted, toMessage, type ApiMessage, type MailMessage } from '../src/core/gmail';
+import { deployment, makeCode, MANIFEST, newKey, readLink, script } from '../src/core/mailLink';
 import { answerMail, buildQueries, findEvents, senderMatches } from '../src/core/mailqa';
 import { DemoMail } from '../src/core/demoMail';
 import { json } from './helpers';
@@ -38,19 +39,58 @@ describe('reading messages', () => {
 });
 
 describe('read-only guarantee', () => {
-  it('only ever sends GET to the message and thread endpoints', async () => {
-    const f = vi.fn(async (u: string, _i?: RequestInit) => (u.includes('/messages?') ? json({ messages: [{ id: 'a1' }] }) : u.includes('/threads/') ? json({ messages: [] }) : json({ id: 'a1', threadId: 't1', internalDate: '1', payload: { headers: [] } })));
-    const g = new Gmail(() => 'tok', f);
+  const link = { url: 'https://script.google.com/macros/s/abc/exec', key: 'k'.repeat(40) };
+  it('only ever asks to search or to read a thread', async () => {
+    const f = vi.fn(async (_u: string, _i?: RequestInit) => json({ ok: [{ id: 'a1', threadId: 't1', internalDate: '1', payload: { headers: [] } }] }));
+    const g = new Gmail(() => link, f);
     await g.search('from:("x")');
     await g.thread('t1');
-    expect(f).toHaveBeenCalledTimes(3);
-    for (const [u, i] of f.mock.calls) {
-      expect(i!.method).toBe('GET');
-      expect(i!.body).toBeUndefined();
-      expect(u).toMatch(/^https:\/\/gmail\.googleapis\.com\/gmail\/v1\/users\/me\/(messages\?|messages\/a1\?format=full|threads\/t1\?format=full)/);
-    }
-    const read = (g as unknown as { read: (p: string) => unknown }).read.bind(g);
-    for (const p of ['messages/a1/trash', 'messages/send', 'drafts', 'messages/a1/modify', 'labels', '../me/messages/send']) expect(() => read(p)).toThrow(/Blocked/);
+    expect(f.mock.calls.map(([u, i]) => [u, JSON.parse(i!.body as string)])).toEqual([
+      [link.url, { key: link.key, ask: 'search', query: 'from:("x")', max: 5 }], [link.url, { key: link.key, ask: 'thread', id: 't1' }]]);
+    // Anything but plain text would make the browser ask Google's scripts a question that they never answer.
+    for (const [, i] of f.mock.calls) expect(i!.headers).toEqual({ 'Content-Type': 'text/plain' });
+  });
+  it('tells a wrong key from a broken script, and neither from an empty inbox', async () => {
+    await expect(new Gmail(() => link, async () => json({ error: 'key' })).search('x')).rejects.toMatchObject({ kind: 'auth' });
+    await expect(new Gmail(() => link, async () => json({ error: 'failed' })).search('x')).rejects.toMatchObject({ kind: 'server' });
+    await expect(new Gmail(() => null).search('x')).rejects.toMatchObject({ kind: 'auth' });
+    expect(await new Gmail(() => link, async () => json({ ok: [] })).search('x')).toEqual([]);
+  });
+  /** Runs the very script the owner pastes into Google, with a stand-in for Google's side. */
+  const run = (key: string) => {
+    const calls: string[] = [];
+    const bytes = (t: string) => [...Buffer.from(t, 'utf8')].map((b) => (b > 127 ? b - 256 : b));
+    const mail = { id: 'm1', threadId: 't1', internalDate: '5', payload: { mimeType: 'multipart/mixed', headers: [{ name: 'From', value: 'A <a@b.test>' }], parts: [
+      { mimeType: 'text/plain', body: { data: bytes('See you at café') } }, { mimeType: 'application/pdf', filename: 'x.pdf', body: { data: bytes('secret file') } }] } };
+    const g = { Users: { Messages: { list: (_: string, o: unknown) => { calls.push(`list ${JSON.stringify(o)}`); return { messages: [{ id: 'm1' }] }; }, get: () => { calls.push('get'); return mail; } }, Threads: { get: () => { calls.push('thread'); return { messages: [mail] }; } } } };
+    const ContentService = { MimeType: { JSON: 1 }, createTextOutput: (t: string) => ({ setMimeType: () => t }) };
+    const post = new Function('Gmail', 'ContentService', 'Utilities', `${script(key)}; return doPost;`)(g, ContentService, { base64EncodeWebSafe: (b: number[]) => Buffer.from(b.map((x) => x & 255)).toString('base64url') }) as (e: unknown) => string;
+    return { calls, ask: (body: unknown) => JSON.parse(post({ postData: { contents: JSON.stringify(body) } })) as { ok?: ApiMessage[]; error?: string } };
+  };
+  it('the script reads mail for its key only, without attachments', () => {
+    const key = newKey();
+    const s = run(key);
+    expect(s.ask({ key: 'wrong', ask: 'search', query: 'x' })).toEqual({ error: 'key' });
+    expect(s.ask({ ask: 'search', query: 'x' })).toEqual({ error: 'key' });
+    expect(s.calls).toEqual([]);
+    const r = s.ask({ key, ask: 'search', query: 'from:x', max: 99 });
+    expect(s.calls[0]).toBe('list {"q":"from:x","maxResults":10}');
+    expect(toMessage(r.ok![0]!).body).toBe('See you at café');
+    expect(JSON.stringify(r)).not.toContain(Buffer.from('secret file').toString('base64url'));
+    for (const ask of ['send', 'trash', 'delete', 'modify']) expect(s.ask({ key, ask })).toEqual({ error: 'failed' });
+  });
+  it('asks Google for reading only', () => {
+    expect((JSON.parse(MANIFEST) as { oauthScopes: string[] }).oauthScopes).toEqual(['https://www.googleapis.com/auth/gmail.readonly']);
+    expect(script(newKey())).not.toMatch(/\.(?:send|trash|untrash|modify|insert|remove|batchDelete|batchModify|import|create|update)\(/);
+  });
+  it('reads the code that goes to the phone', () => {
+    const id = `AKfycb${'x'.repeat(50)}`;
+    for (const a of [`https://script.google.com/macros/s/${id}/exec`, ` https://script.google.com/a/macros/brightwell.example/s/${id}/exec `]) expect(deployment(a)).toBe(id);
+    for (const a of [`https://script.google.com.evil.test/macros/s/${id}/exec`, `https://script.google.com/macros/s/${id}/dev`, 'hello']) expect(deployment(a)).toBeNull();
+    const key = newKey();
+    expect(readLink(makeCode(id, key))).toEqual({ url: `https://script.google.com/macros/s/${id}/exec`, key });
+    expect(readLink(`nova-mail:${id}:short`)).toBeNull();
+    expect(newKey()).not.toBe(key);
   });
   it('has no write scope or endpoint anywhere in the source', () => {
     const files: string[] = [];

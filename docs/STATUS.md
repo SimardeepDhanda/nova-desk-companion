@@ -2,7 +2,17 @@
 
 Written 1 January 2027.
 
-**Nova works from start to finish in desktop test browsers. She has not run on a real iPhone yet.** The iPhone 11 is the one test that matters most, and [the checklist](IPHONE_CHECKLIST.md) covers it. Everything below is what computers could prove.
+**Nova works from start to finish in desktop test browsers. She has had one short test on a real iPhone 11.** The rest of [the checklist](IPHONE_CHECKLIST.md) is still to do. Unless it says iPhone, everything below is what computers could prove.
+
+## First test on an iPhone 11 (iOS 27.3.1)
+
+| What | Result |
+|---|---|
+| Hearing | Ready in 2.5 s, and 0.29 s to understand a sentence |
+| Thinking model | LFM2.5 ready in 2.1 s, 43 word pieces a second |
+| Estimated reply | 0.8 s for a command, 1.2 s for chat, with the iPhone's voice |
+| Animation | 60 frames a second |
+| Her own voice | Missing. She got it after the app was installed, and updates did not fetch it. Now they do, but this has not been seen on the phone yet |
 
 ## Reply times measured so far
 
@@ -25,7 +35,7 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 
 | What | How | Result |
 |---|---|---|
-| Commands, tasks, email answers, timers, settings, safety rules | 182 automated tests | All pass |
+| Commands, tasks, email answers, timers, settings, safety rules | 203 automated tests | All pass |
 | Wake phrase | 48 synthetic voice clips played through a browser microphone | 47 of 48 heard, and 48 of 48 with added background noise |
 | Similar phrases, such as "Hey Noah" | 10 clips, with and without noise | No false wakes |
 | Understanding requests | 48 synthetic clips | 47 of 48 right |
@@ -38,20 +48,23 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 | Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 56 in the newest Safari engine on a test server with no graphics card |
 | iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. With her own voice, the estimate is 2.6 s for a command and 3.8 s for chat, with a "hmm" from 2.35 s to cover the wait. The newest engine is quicker |
 | New look | All 15 poses from the approved artwork, driven by real events | Tasks, weather and a focus session show the right poses in order |
-| Final check | The same tests on GitHub's servers | 182 of 182 automated tests, 41 of 41 in Chrome, 5 of 5 in iOS 17's Safari engine, 5 of 5 in the newest |
-| Todoist | Made-up account | Lists, adds once, never claims an unconfirmed task was saved |
-| Gmail | Made-up account | Sign-in, read-only requests, an interview time found and quoted, text inside an email ignored, an expired pass never reported as "no reply" |
+| Final check | The same tests on GitHub's servers | 203 of 203 automated tests, 45 of 45 in Chrome, 5 of 5 in iOS 17's Safari engine, 5 of 5 in the newest |
+| Todoist | Made-up account | Lists, adds, finishes, moves and deletes, asks before deleting, never claims an unconfirmed task was saved |
+| Gmail | Made-up account | The setup page, the script run against a stand-in for Google, still connected after a restart, an interview time found and quoted, text inside an email ignored, a refused code never reported as "no reply" |
+| Follow-ups | One wake phrase, then a second request five seconds later | Answered without the wake phrase |
+| Cards | Left alone after a reply | Close by themselves |
+| An update from a version without her voice | Voice removed, old settings restored, app reopened | She downloads her voice by herself |
 | Her own voice | 54 of her real lines made into speech, then written down by a separate speech recogniser | Every word right, apart from different spellings of the same sound |
 | Privacy | All network traffic recorded, built files searched | Only the weather, Todoist and Google services were contacted. No secrets and no way to change email |
 | Safari's engine (WebKit 27.2 on Linux, iPhone 11 screen size) | The built app, no microphone | Hearing, chat, commands and offline files all work |
 
 ## Not tested
 
-- **Anything on a real iPhone**: speed, memory, heat, loudness, the wake phrase across a room, the Home Screen app, screen lock, interruptions.
+- **Most things on a real iPhone**: memory, heat, loudness, the wake phrase across a room, the Home Screen app, screen lock, interruptions.
 - **Real voices.** Every speech test used computer-made voices, some with added noise.
 - **Her voice through the iPhone's speaker**: loudness, crackle, and whether the phone keeps up. The iPhone's own voices, used as a backup, are also untested.
 - **Memory on the phone.** Hearing uses 200 MB and her voice 139 MB, besides the thinking model. If Nova is closed by the phone twice while loading or talking, she switches to the iPhone's voice by herself.
-- **Real accounts.** No real Todoist or Gmail account was used. Google sign-in from a Home Screen app is the least certain part.
+- **Real accounts.** No real Gmail account was used, and no real task was changed. The Gmail script has not run at Google yet.
 - **Live weather.** Tests used a made-up forecast in Open-Meteo's published format.
 - **A long day on the charger.** The sleep, timer and interruption tests lasted minutes, not hours.
 - **The graphics processor option** for the thinking model.
@@ -60,7 +73,6 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 
 - Before iOS 18.4, a Home Screen app can't keep the screen on ([WebKit bug 254545](https://bugs.webkit.org/show_bug.cgi?id=254545)). Set Auto-Lock to Never.
 - iPhones do not let a web app listen or ring timers with the screen locked or the app closed.
-- Gmail has to be reconnected about once an hour.
 - The small thinking model gets some facts wrong. Fun facts and jokes come from a written list instead.
 - In Safari's engine, starting up took about 15 seconds before both hearing and chat were ready. This happens only when the app opens.
 - iPhones play sound more quietly while the microphone is on ([WebKit bug 236219](https://bugs.webkit.org/show_bug.cgi?id=236219)). There is a setting for it.
@@ -68,8 +80,8 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 
 ## Next
 
-1. Publish the site and install Nova on the iPhone 11.
-2. Run the speed test and items 1 to 9 of the checklist, and share the copied report.
-3. Connect Todoist, then Gmail.
+1. Update Nova on the iPhone 11, and check that she speaks in her own voice.
+2. Run the speed test again and items 1 to 9 of the checklist, and share the copied report.
+3. Connect Gmail.
 4. Adjust the wake phrase and the model to what the phone shows.
 5. Only then add more, such as Spotify or a smart bulb.

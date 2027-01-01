@@ -130,7 +130,7 @@ export function smallTalk(key: SmallTalkKey, s: Pick<Settings, 'personality' | '
     case 'coin': return random() < 0.5 ? 'Heads!' : 'Tails!';
     case 'dice': return `You rolled a ${1 + Math.floor(random() * 6)}!`;
     case 'who_are_you': return `I'm ${s.name}, a little blue companion who lives on your desk. I think right here on the phone.`;
-    case 'what_can_you_do': return 'Ask me for the time, the weather, a timer, your Todoist tasks, or what\'s in your email. I also know jokes.';
+    case 'what_can_you_do': return 'Ask me for the time, the weather, a timer, or what\'s in your email. I can add, finish, move and delete Todoist tasks too, and I know jokes.';
     case 'morning': return 'Good morning!';
     default: return lines.pick(key, TALK[key][s.personality]);
   }

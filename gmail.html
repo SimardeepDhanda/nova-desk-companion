@@ -5,10 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="%CSP%">
   <meta name="referrer" content="no-referrer">
-  <title>Nova: Gmail sign-in</title>
+  <meta name="robots" content="noindex">
+  <title>Connect Gmail to Nova</title>
+  <link rel="icon" type="image/png" href="./icons/icon-192.png">
 </head>
-<body class="auth">
-  <main id="auth"><h1>One moment</h1><p id="auth-text">Finishing sign-in.</p><p><button id="auth-copy" class="primary" type="button" hidden>Copy sign-in pass</button></p></main>
-  <script type="module" src="/src/auth.ts"></script>
+<body class="guide">
+  <main id="guide"></main>
+  <script type="module" src="/src/gmailSetup.ts"></script>
 </body>
 </html>

@@ -1,5 +1,6 @@
 import type { App } from './app';
-import { beginUrl, redirectUri } from '../core/googleAuth';
+import { Gmail } from '../core/gmail';
+import { readLink } from '../core/mailLink';
 import type { GroupId } from '../core/models';
 import type { Settings } from '../core/settings';
 import { Todoist } from '../core/todoist';
@@ -54,7 +55,8 @@ export class Panels {
       btn.onclick = async () => {
         if (have) {
           await this.app.models.remove(id);
-          if (id === 'voice') void this.app.startVoice();
+          // Otherwise she would fetch it again.
+          if (id === 'voice') this.app.settings.set({ voiceURI: 'phone' });
           else if (id !== 'speech') void this.app.startBrain();
           return draw('Removed.');
         }
@@ -104,9 +106,9 @@ export class Panels {
     const app = this.app;
     const note = h('small', { role: 'status' }, app.todoistToken.get() ? 'Connected.' : 'Not connected.');
     const input = h('input', { type: 'password', placeholder: 'Paste your Todoist API token', 'aria-label': 'Todoist API token', autocomplete: 'off', spellcheck: false });
-    const keep = h('input', { type: 'checkbox' });
+    const keep = h('input', { type: 'checkbox', checked: true });
     return h('div', { class: 'stack' }, input,
-      h('label', { class: 'row' }, h('span', {}, 'Remember on this phone', h('small', {}, 'Saved in this app\'s storage, which is not as strong as a password manager. Anyone who can unlock this phone could use it. Leave this off to paste it again after each restart.')), keep),
+      h('label', { class: 'row' }, h('span', {}, 'Remember on this phone', h('small', {}, 'Saved in this app\'s storage, which is not as strong as a password manager. Anyone who can unlock this phone could use it. Turn this off to paste it again after each restart.')), keep),
       h('div', { class: 'actions' },
         h('button', { type: 'button', class: 'primary', onClick: async () => {
           const t = input.value.trim();
@@ -127,28 +129,30 @@ export class Panels {
 
   private gmail(): HTMLElement {
     const app = this.app;
-    const left = app.google.minutesLeft();
-    const note = h('small', { role: 'status' }, app.google.get() ? `Connected for about ${left} more minutes.` : app.google.expired() ? 'The pass ran out. Connect again.' : 'Not connected.');
-    const id = h('input', { type: 'text', placeholder: '1234-abc.apps.googleusercontent.com', value: this.s().googleClientId, 'aria-label': 'Google client ID', spellcheck: false, autocapitalize: 'off' });
-    id.addEventListener('change', () => app.settings.set({ googleClientId: id.value.trim() }));
+    const note = h('small', { role: 'status' }, readLink(app.mailLink.get()) ? 'Connected. It stays connected.' : 'Not connected.');
+    const input = h('input', { type: 'password', placeholder: 'Paste the code, it starts with nova-mail', 'aria-label': 'Gmail code', autocomplete: 'off', spellcheck: false });
+    const page = new URL('gmail.html', app.base).toString();
     return h('div', { class: 'stack' },
-      h('small', {}, 'Google client ID. The README shows how to make one for free.'), id,
-      h('small', {}, `Redirect address to give Google: ${redirectUri(app.base)}`),
+      h('small', {}, 'Once, on a computer, open this page. It takes about five minutes and ends with a code for this phone:'),
+      h('b', { class: 'address' }, page.replace('https://', '')),
+      input,
       h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'primary', onClick: () => {
-          const c = id.value.trim();
-          if (!/^[\w-]+\.apps\.googleusercontent\.com$/.test(c)) return void (note.textContent = 'Add the client ID first. It ends in .apps.googleusercontent.com');
-          app.settings.set({ googleClientId: c });
-          location.href = beginUrl(c, app.base, localStorage);
-        } }, 'Connect Gmail'),
-        h('button', { type: 'button', class: 'plain', onClick: async () => {
+        h('button', { type: 'button', class: 'primary', onClick: async () => {
+          const code = input.value.trim() || (await navigator.clipboard.readText().catch(() => '')).trim();
+          const link = readLink(code);
+          if (!link) return void (note.textContent = 'That is not a Gmail code. It starts with nova-mail.');
+          note.textContent = 'Checking';
           try {
-            note.textContent = app.acceptPass(await navigator.clipboard.readText()) || 'Connected.';
-          } catch {
-            note.textContent = 'Pasting was blocked. Allow it and try again.';
+            await new Gmail(() => link).check();
+            app.mailLink.set(code, true);
+            app.settings.set({ demo: false });
+            input.value = '';
+            note.textContent = 'Connected for good. Try "do I have any new emails?"';
+          } catch (e) {
+            note.textContent = (e as { kind?: string }).kind === 'auth' ? 'Your script refused this code. Copy it again from the computer.' : 'No answer from your script. Check step 3 on the computer.';
           }
-        } }, 'Paste sign-in pass'),
-        h('button', { type: 'button', class: 'plain danger', onClick: () => { app.google.set(null); note.textContent = 'Disconnected here. To remove access completely, visit myaccount.google.com/connections.'; } }, 'Disconnect'), note));
+        } }, 'Connect Gmail'),
+        h('button', { type: 'button', class: 'plain danger', onClick: () => { app.mailLink.clear(); note.textContent = 'Disconnected, and the code was erased. To cut access at Google too, delete the script at script.google.com.'; } }, 'Disconnect'), note));
   }
 
   private async open(section = ''): Promise<void> {
@@ -159,7 +163,7 @@ export class Panels {
     const voiceNote = h('small', { role: 'status' });
     const sample = () => {
       const v = ownVoice(this.s().voiceURI);
-      voiceNote.textContent = !v || app.mouth.ownReady() ? '' : app.voice.state === 'loading' ? 'Her voice is still loading. This is the iPhone\'s.' : 'Her own voice is not running, so this is the iPhone\'s.';
+      voiceNote.textContent = !v || app.voice.state === 'ready' ? '' : app.voice.state === 'loading' ? 'Her voice is still loading, so this may take a moment.' : 'Her own voice is not running, so this is the iPhone\'s.';
       app.mouth.stop();
       app.mouth.say(`Hi, I'm ${this.s().name}! Ooh, do you like this voice? I could talk all day.`, { mood: 'happy' });
     };
@@ -223,7 +227,7 @@ export class Panels {
       h('div', { class: 'stack' }, h('label', { class: 'row' }, h('span', {}, 'Wake phrase'), phrase), phraseNote),
       this.select('wakeSensitivity', 'Wake sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'Raise it if you get ignored. Lower it if Nova wakes on her own.'),
       h('div', { class: 'stack' }, h('span', {}, 'Names to know'), h('small', {}, 'One per line, so they are heard correctly. "professor = Helen Osei" tells Nova who you mean.'), vocab),
-      this.toggle('keepListening', 'Keep listening after a reply', 'Lets you carry on without the wake phrase.'),
+      this.toggle('keepListening', 'Keep listening after a reply', 'Lets you carry on without the wake phrase. She stops listening after a few quiet seconds, or when you say thanks.'),
       this.toggle('micOffWhileTalking', 'Rest the microphone while talking', 'Try this if Nova sounds quiet or crackly. iPhones turn sound down while the microphone is on. You can still tap her to interrupt.'),
       this.toggle('speak', 'Speak out loud', 'Off shows captions only.'),
       h('span', { id: 'sec-own-voice' }),
@@ -244,10 +248,10 @@ export class Panels {
       h('h2', { id: 'sec-weather' }, 'Weather'), this.cityPicker(),
       this.select('units', 'Temperature', [['celsius', 'Celsius'], ['fahrenheit', 'Fahrenheit']]),
 
-      h('h2', { id: 'sec-todoist' }, 'Todoist'), h('p', {}, 'In Todoist, open Settings, Integrations, Developer, and copy the API token. Nova can read tasks and add new ones.'),
+      h('h2', { id: 'sec-todoist' }, 'Todoist'), h('p', {}, 'In Todoist, open Settings, Integrations, Developer, and copy the API token. Nova can read, add, finish, move, rename and delete tasks. She always asks before deleting.'),
       this.todoist(), this.toggle('confirmVoiceTasks', 'Ask before adding a spoken task', 'Catches words that were misheard.'),
 
-      h('h2', { id: 'sec-gmail' }, 'Gmail'), h('p', {}, 'Read-only. Google gives this kind of app a pass for about an hour, so you will need to reconnect after that.'), this.gmail(),
+      h('h2', { id: 'sec-gmail' }, 'Gmail'), h('p', {}, 'Connect once and it stays connected. Read-only: Nova can\'t send, delete or change anything, and emails she reads stay unread.'), this.gmail(),
 
       h('h2', { id: 'sec-thinking' }, 'Thinking, on this phone'),
       this.modelRow('lfm', 'LFM2.5, 230M', 'The smarter one. Best choice if it runs well.', () => void app.startBrain()),
@@ -268,7 +272,7 @@ export class Panels {
       h('h2', { id: 'sec-demo' }, 'Try without accounts'), this.toggle('demo', 'Demo mode', 'Uses made-up tasks and email, always labelled as samples. Your accounts are not touched.'),
 
       h('h2', {}, 'Privacy'),
-      h('p', {}, 'Your voice, questions, tasks and email are never sent to an AI service. Listening and thinking happen on this phone. The internet is used only for: Open-Meteo (your city\'s position), Todoist (your tasks), Google (your email searches), and this app\'s own site (updates).'),
+      h('p', {}, 'Your voice, questions, tasks and email are never sent to an AI service. Listening and thinking happen on this phone. The internet is used only for: Open-Meteo (your city\'s position), Todoist (your tasks), your own Google script (your email searches), and this app\'s own site (updates).'),
       h('div', { class: 'actions' }, h('button', { type: 'button', class: 'plain danger', onClick: async (e: Event) => {
         const b = e.currentTarget as HTMLButtonElement;
         if (b.dataset.sure !== 'yes') {
@@ -281,7 +285,7 @@ export class Panels {
         app.ears.stopEngine();
         await app.brain.unload();
         app.todoistToken.clear();
-        app.google.set(null);
+        app.mailLink.clear();
         localStorage.clear();
         sessionStorage.clear();
         await Promise.all((await navigator.serviceWorker?.getRegistrations() ?? []).map((r) => r.unregister()));

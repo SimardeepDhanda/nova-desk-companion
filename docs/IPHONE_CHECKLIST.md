@@ -1,6 +1,6 @@
 # iPhone checklist
 
-Nothing here has been tested on a real iPhone yet. Tick each item on the phone itself. Items 1 to 9 decide whether the design works on an iPhone 11.
+Only a first short test has been done on a real iPhone. Tick each item on the phone itself. Items 1 to 9 decide whether the design works on an iPhone 11.
 
 **Phone model:** ______  **iOS version:** ______  **Date:** ______
 
@@ -32,6 +32,9 @@ Nothing here has been tested on a real iPhone yet. Tick each item on the phone i
 18. [ ] After a phone call or Siri, one tap at most brings listening back.
 19. [ ] Closing and reopening the app: does the phone ask for the microphone again? Note it: ______
 
+- [ ] After a reply, a second request works without the wake phrase, and she does not answer other talk in the room.
+- [ ] Cards close by themselves after a few seconds.
+
 ## Everyday use
 
 20. [ ] A 1 minute timer rings with the app open.
@@ -43,6 +46,7 @@ Nothing here has been tested on a real iPhone yet. Tick each item on the phone i
 
 24. [ ] Todoist: "what tasks do I have today" matches the Todoist app.
 25. [ ] Todoist: "add a task to test Nova tomorrow" adds one task, on the right day.
-26. [ ] Gmail: sign-in returns to Nova, or the copy and paste route works.
-27. [ ] Gmail: "do I have any unread emails" is right, and Google shows read-only access.
-28. [ ] Settings > Erase everything brings back the first setup screen.
+26. [ ] Todoist: finish, move and delete that test task. She asks before deleting.
+27. [ ] Gmail: the setup page works to the end, and Nova is still connected the next day.
+28. [ ] Gmail: "do I have any unread emails" is right, and Google shows read-only access.
+29. [ ] Settings > Erase everything brings back the first setup screen.

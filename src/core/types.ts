@@ -1,4 +1,5 @@
 export type TaskRange = 'today' | 'overdue' | 'tomorrow' | 'upcoming';
+export type TaskAction = 'done' | 'delete' | 'move' | 'rename';
 export type WeatherWhen = 'now' | 'today' | 'tomorrow';
 export type MailKind = 'reply_check' | 'latest' | 'unread' | 'event_time' | 'search';
 
@@ -9,6 +10,8 @@ export type Intent =
   | { type: 'get_weather'; when: WeatherWhen; aspect: 'general' | 'rain' | 'clothes' }
   | { type: 'list_tasks'; range: TaskRange }
   | { type: 'add_task'; text: string; reminder: boolean }
+  | { type: 'edit_task'; action: TaskAction; name: string; to: string; /** False when the words might not be about a task at all. */ sure: boolean; text: string }
+  | { type: 'undo' }
   | { type: 'mail'; kind: MailKind; who: string; topic: string }
   | { type: 'start_timer'; seconds: number; label: string }
   | { type: 'stop_timer' }
@@ -24,7 +27,7 @@ export type Intent =
   | { type: 'mute' }
   | { type: 'yes' }
   | { type: 'no' }
-  | { type: 'unsupported'; what: 'mail_write' | 'task_write' | 'other' }
+  | { type: 'unsupported'; what: 'mail_write' | 'all_tasks' | 'other' }
   | { type: 'clarify'; about: 'task_text' | 'timer_length' | 'mail_who' }
   | { type: 'chat'; text: string };
 
