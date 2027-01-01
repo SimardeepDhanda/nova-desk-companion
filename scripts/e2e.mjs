@@ -99,7 +99,7 @@ async function open(profile, { mic, size = { width: 896, height: 414 } } = {}) {
   if (process.env.NO_STORAGE) {
     // The old test build of WebKit accepts files for storage and then forgets them, even tiny ones. Real iPhones
     // do not, so here the downloaded files are read from the test server again. Everything else is the real thing.
-    const stand = `{const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u),put:async()=>{},delete:async()=>true,
+    const stand = `{const real=caches.open.bind(caches);caches.open=async(n)=>n!=='nova-models-v1'?real(n):{match:(u)=>fetch(u).then((r)=>r.ok?r:undefined),put:async()=>{},delete:async()=>true,
       keys:async()=>{const b=new URL('/nova/models/',location.origin);const m=await(await fetch(new URL('manifest.json',b))).json();return Object.values(m.groups).flatMap((g)=>g.files.flatMap((f)=>f.parts.map((p)=>({url:new URL(p.path,b).toString()}))))}}}`;
     await ctx.addInitScript(stand);
     await ctx.route(/(?:voice|tts)\.worker.*\.js/, async (route) => { const r = await route.fetch(); await route.fulfill({ response: r, body: `${stand};${await r.text()}` }); });
@@ -222,6 +222,7 @@ const parts = {
       await page.goto(`${URL0}?test`);
       await engine(page);
       await brain(page);
+      await page.evaluate(() => { globalThis.spoke = 0; const m = globalThis.nova.mouth; const p = m.play; m.play = function (...a) { globalThis.spoke++; return p.apply(this, a); }; });
       await page.evaluate(() => { globalThis.moods = []; new MutationObserver(() => globalThis.moods.push(document.querySelector('#character svg').dataset.mood)).observe(document.querySelector('#character svg'), { attributes: true, attributeFilter: ['data-mood'] }); });
       await page.click('#btn-mic');
       const got = await page.waitForFunction(() => !globalThis.nova.sounding && globalThis.nova.latencies[0], null, { timeout: want ? 20_000 : 9000 }).then((h) => h.jsonValue()).catch(() => null);
@@ -230,7 +231,7 @@ const parts = {
         const said = await text(page, '#nova');
         await page.waitForTimeout(500);
         await page.screenshot({ path: join(shots, `voice-${clip}.png`) });
-        check(`Voice: ${clip}`, got && got.ms <= 3000 && want.test(said), got ? `${got.ms} ms after speech ended; heard "${you}"; said "${said}"; moods ${[...new Set(await page.evaluate(() => globalThis.moods))].join(' ')}` : `no reply: ${JSON.stringify(await page.evaluate(() => ({ you: document.querySelector('#you').textContent, moods: globalThis.moods, brain: globalThis.nova.brain.state(), mic: globalThis.nova.ears.mic, busy: globalThis.nova.assistant.busy() })))}`);
+        check(`Voice: ${clip}`, got && got.ms <= 3000 && want.test(said) && (await page.evaluate(() => globalThis.spoke)) > 0, got ? `${got.ms} ms after speech ended; heard "${you}"; said "${said}"; ${await page.evaluate(() => globalThis.spoke)} clips of her own voice; moods ${[...new Set(await page.evaluate(() => globalThis.moods))].join(' ')}` : `no reply: ${JSON.stringify(await page.evaluate(() => ({ you: document.querySelector('#you').textContent, moods: globalThis.moods, brain: globalThis.nova.brain.state(), mic: globalThis.nova.ears.mic, busy: globalThis.nova.assistant.busy() })))}`);
       } else check('A similar phrase does not wake Nova', got === null, you ?? '');
       if (problems.length) console.log('      ', problems.join(' | ').slice(0, 400));
       await ctx.close();
@@ -463,7 +464,7 @@ async function install(page) {
   await page.goto(`${URL0}?test`);
   await page.evaluate(async () => {
     const { models, settings } = globalThis.nova;
-    for (const g of ['speech', (await models.group('lfm')) ? 'lfm' : 'smol']) await models.install(g, () => {});
+    for (const g of ['speech', 'voice', (await models.group('lfm')) ? 'lfm' : 'smol']) await models.install(g, () => {});
     settings.set({ setupDone: true, cityLabel: 'Toronto', latitude: 43.7, longitude: -79.42, timeZone: 'America/Toronto' });
     return { speech: await models.installed('speech'), files: (await (await caches.open('nova-models-v1')).keys()).length };
   }).then((r) => console.log('      installed', JSON.stringify(r)));

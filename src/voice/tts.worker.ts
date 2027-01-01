@@ -3,7 +3,7 @@ import { ModelStore } from '../core/models';
 import { sounds, wordList, type Lookup } from './pronounce';
 import { OfflineTts } from './vendor/sherpa-api';
 import { polish, type Clip } from './clip';
-import { startProgram } from './wasm';
+import { problem, startProgram } from './wasm';
 
 export interface Line { id: number; text: string; speaker: number; speed: number; later: boolean }
 export type ToVoice =
@@ -41,7 +41,7 @@ function work(): void {
   try {
     clip = make(line.text, line.speaker, line.speed);
   } catch (e) {
-    post({ type: 'failed', message: e instanceof Error ? e.message : String(e) });
+    post({ type: 'failed', message: problem(e) });
   }
   post({ type: 'clip', id: line.id, clip, ms: performance.now() - t }, clip ? [clip.samples.buffer] : []);
   schedule();
@@ -73,7 +73,7 @@ async function init(base: string, program: WebAssembly.Module | null): Promise<v
 
 onmessage = (e: MessageEvent<ToVoice>) => {
   const m = e.data;
-  if (m.type === 'init') init(m.base, m.program).catch((err: unknown) => post({ type: 'failed', message: err instanceof Error ? err.message : String(err) }));
+  if (m.type === 'init') init(m.base, m.program).catch((err: unknown) => post({ type: 'failed', message: problem(err) }));
   else if (m.type === 'drop') waiting = waiting.filter((l) => !m.ids.includes(l.id));
   else {
     waiting.push(m.line);

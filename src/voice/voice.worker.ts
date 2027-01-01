@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import { ModelStore } from '../core/models';
 import { SpeechEngine, type EngineConfig, type EngineEvent } from './engine';
-import { startProgram } from './wasm';
+import { problem, startProgram } from './wasm';
 
 export type ToWorker =
   | { type: 'init'; base: string; config: EngineConfig; port: MessagePort; program: WebAssembly.Module | null }
@@ -52,7 +52,7 @@ onmessage = (e: MessageEvent<ToWorker>) => {
   try {
     switch (m.type) {
       case 'init':
-        init(m).catch((err: unknown) => post({ type: 'failed', message: err instanceof Error ? err.message : String(err) }));
+        init(m).catch((err: unknown) => post({ type: 'failed', message: problem(err) }));
         break;
       case 'port': attach(m.port); break;
       case 'mode': engine?.setMode(m.mode); break;
@@ -65,6 +65,6 @@ onmessage = (e: MessageEvent<ToWorker>) => {
         break;
     }
   } catch (err) {
-    post({ type: 'failed', message: err instanceof Error ? err.message : String(err) });
+    post({ type: 'failed', message: problem(err) });
   }
 };

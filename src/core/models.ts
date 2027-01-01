@@ -106,7 +106,9 @@ export class ModelStore {
     for (const p of f.parts) {
       const r = await cache.match(this.url(p.path));
       if (!r) throw new Error('A model file is missing. Download it again in Settings.');
-      parts.push(await r.blob());
+      const part = await r.blob();
+      if (part.size !== p.size) throw new Error('A model file is incomplete. Download it again in Settings.');
+      parts.push(part);
     }
     return new Blob(parts);
   }
