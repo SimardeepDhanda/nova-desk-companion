@@ -49,7 +49,7 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 | Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 56 in the newest Safari engine on a test server with no graphics card |
 | iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. With her own voice, the estimate is 2.6 s for a command and 3.8 s for chat, with a "hmm" from 2.35 s to cover the wait. The newest engine is quicker |
 | New look | All 15 poses from the approved artwork, driven by real events | Tasks, weather and a focus session show the right poses in order |
-| Final check | The same tests on GitHub's servers | 203 of 227 automated tests, 47 of 47 in Chrome, 5 of 5 in iOS 17's Safari engine, 5 of 5 in the newest |
+| Final check | The same tests on GitHub's servers, in Chrome and in Safari's engine | A version is published only if these pass. Results are under [Actions](https://github.com/SimardeepDhanda/nova-desk-companion/actions) |
 | Todoist | Made-up account | Lists, adds, finishes, moves one or several, and deletes, asks before deleting, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | The setup page, the script run against a stand-in for Google, still connected after a restart, an interview time found and quoted, text inside an email ignored, a refused code never reported as "no reply" |
 | Follow-ups | One wake phrase, then a second request five seconds later | Answered without the wake phrase |

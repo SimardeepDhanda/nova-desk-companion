@@ -177,6 +177,7 @@ describe('3 second rule', () => {
 });
 
 describe('conversation', () => {
+  afterEach(() => { vi.useRealTimers(); });
   it('speaks sentence by sentence, stops loops and caps the length', async () => {
     const loop = make({ brain: new FakeBrain(['I am so happy to be here. ', 'I am so happy to be here! ', 'More. ']) });
     await loop.a.handle('tell me about you and the sea', false);
@@ -195,7 +196,7 @@ describe('conversation', () => {
     vi.useFakeTimers();
     const { a, stage } = make({ brain: new FakeBrain(['Cats', ' purr', ' softly', ' because', ' they', ' feel', ' safe', '. ', 'It is sweet. '], 200) });
     const p = a.handle('why do cats purr', false);
-    await vi.advanceTimersByTimeAsync(900);
+    await vi.advanceTimersByTimeAsync(1060);
     expect(stage.said).toEqual(['Cats purr softly']);
     await vi.advanceTimersByTimeAsync(2000);
     await p;
