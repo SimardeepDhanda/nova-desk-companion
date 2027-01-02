@@ -17,12 +17,14 @@ You need an iPhone 11 or newer with about 1 GB free. Nova is tested in the Safar
 5. Tap **Download** and stay on Wi-Fi. It happens once.
 6. Allow the microphone, then choose your city.
 7. In iPhone Settings, set Display & Brightness > Auto-Lock to **Never** (required before iOS 18.4, where Home Screen apps can't keep the screen on themselves), and turn off Low Power Mode. Keep the phone on its charger.
-8. Nova has her own voice, made on the phone. To try another, open Settings > Listening and voice > Voice. Each one plays a sample.
+8. Nova has her own voice, made on the phone. To try another, open Settings > Listening and voice > Voice. Another voice is a 63 MB download. Tap **Hear it** once it has loaded.
 9. In Nova's settings, tap **Run speed test**. It shows whether replies start within 3 seconds on your phone.
 
 After a reply she keeps listening for a few seconds, so you can carry on without the wake phrase. Say thanks when you are done.
 
 Tap Nova once each time you open the app. iPhones only turn on the microphone and sound after a tap.
+
+Updates start by themselves, a few seconds after you open her or while she waits on the desk. The version is at the bottom of Settings.
 
 Then go through the [iPhone checklist](docs/IPHONE_CHECKLIST.md).
 
@@ -49,11 +51,11 @@ Nova can read, add, finish, move, rename and delete tasks:
 
 - "Add a task to call the dentist tomorrow at 3"
 - "Mark call the dentist as done", then "undo that" if it was a mistake
-- "Move the dentist to Friday"
+- "Move the dentist to Friday", "push laundry back a week" or "move all my tasks to tomorrow"
 - "Rename buy milk to buy oat milk"
 - "Delete the dentist task"
 
-She always asks before deleting, and changes one task at a time. She only says something was saved after Todoist confirms it. If the connection drops halfway she tells you to check, and does not try again, so you never get duplicates.
+She always asks before deleting, and before moving several tasks at once. She only says something was saved after Todoist confirms it. If the connection drops halfway she tells you to check, and does not try again, so you never get duplicates.
 
 "Remember on this phone" keeps the token in the app's storage, which is weaker than a password manager: anyone who can unlock the phone could use it. Turn it off and Nova forgets the token when the app closes.
 
@@ -82,7 +84,7 @@ How it works: Google lets a browser app read mail for only an hour at a time. So
 
 - **Nova has to be open on screen.** iPhones do not let a web app listen, or ring a timer, in the background or with the screen locked. Timers keep correct time and tell you when you come back.
 - **Chat is simple.** A model small enough for an iPhone 11 is good for a friendly line or two, and it gets facts wrong. Time, weather, timers, tasks and email never use it.
-- **Sound can be quieter while the microphone is on.** iPhones do this. Try Settings > Rest the microphone while talking.
+- **The microphone rests while Nova talks.** iPhones play everything in phone-call quality while it is open ([WebKit bug 311451](https://bugs.webkit.org/show_bug.cgi?id=311451)), so she closes it, answers, and opens it again. That takes up to a second, and the words "I'm listening" show when she is ready. Tap her to interrupt.
 - **iOS may delete website storage** when space is very low. Nova then downloads her parts again.
 
 ## How it fits together
@@ -91,7 +93,7 @@ How it works: Google lets a browser app read mail for only an hour at a time. So
 |---|---|
 | Wake phrase and speech | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) in WebAssembly, 82 MB of models (Apache-2.0) |
 | Thinking | [LFM2.5 230M](https://huggingface.co/LiquidAI/LFM2.5-230M-GGUF) with [wllama](https://github.com/ngxson/wllama), about 150 MB. Backup: SmolLM2 135M, 98 MB (Apache-2.0) |
-| Voice | [KittenTTS Micro](https://github.com/KittenML/KittenTTS) 0.8 with sherpa-onnx, 49 MB (Apache-2.0), made lower, or more robotic if you like, by `src/voice/robot.ts`. Pronunciations come from the k2-fsa word list, built on CMUdict (BSD). If it is missing, she borrows an on-device iPhone voice. Network voices are never used |
+| Voice | [Piper](https://github.com/rhasspy/piper) voices with sherpa-onnx, 63 MB each. The standard one and the guy were learned from NICT's [Hi-Fi-CAPTAIN](https://ast-astrec.nict.go.jp/en/release/hi-fi-captain/) recordings (CC BY-NC-SA 4.0, so not for commercial use), and Sam from [Accenture's recordings](https://github.com/Sam-Accenture-Non-Binary-Voice/non-binary-voice-files) (Apache-2.0). They are played without effects. Pronunciations come from the k2-fsa word list, built on CMUdict (BSD). If it is missing, she borrows an on-device iPhone voice. Network voices are never used |
 | Weather | [Open-Meteo](https://open-meteo.com), free, no account |
 
 LFM2.5 is free for personal use under the LFM Open License, which has a revenue limit for companies.

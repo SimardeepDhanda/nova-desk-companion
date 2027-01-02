@@ -10,7 +10,7 @@ export type Intent =
   | { type: 'get_weather'; when: WeatherWhen; aspect: 'general' | 'rain' | 'clothes' }
   | { type: 'list_tasks'; range: TaskRange }
   | { type: 'add_task'; text: string; reminder: boolean }
-  | { type: 'edit_task'; action: TaskAction; name: string; to: string; /** False when the words might not be about a task at all. */ sure: boolean; text: string }
+  | { type: 'edit_task'; action: TaskAction; name: string; to: string; /** False when the words might not be about a task at all. */ sure: boolean; text: string; /** Several tasks at once. */ scope?: TaskRange | 'shown'; all?: boolean }
   | { type: 'undo' }
   | { type: 'mail'; kind: MailKind; who: string; topic: string }
   | { type: 'start_timer'; seconds: number; label: string }

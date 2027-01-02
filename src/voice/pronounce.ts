@@ -8,8 +8,8 @@ const VOWEL = /^[ˈˌ]?[aɑæɐɔoəɚɛɜiɪᵻuʊʌe]/;
 /** Said differently from the list, or missing from it. */
 const SPECIAL: Record<string, string> = {
   nova: 'nˈoʊvə', "nova's": 'nˈoʊvəz', todoist: 'tədˈuːɪst', gmail: 'dʒˈiːmeɪl', spotify: 'spˈɑːɾɪfˌaɪ', pomodoro: 'pˌɑːmədˈɔːɹoʊ',
-  aww: 'ˈɔː', aw: 'ˈɔː', ooh: 'ˈʊː', woohoo: 'wˌuːhˈuː', hmm: 'mˈmm', hm: 'mˈmm', mmm: 'mˈmm', ta: 'tˈɑː', da: 'dˈɑː',
-  the: 'ðə', a: 'ɐ', to: 'tə', of: 'ʌv', and: 'ænd', or: 'ɔːɹ', for: 'fɔːɹ', in: 'ɪn', on: 'ɔn', my: 'maɪ', me: 'miː', we: 'wiː', he: 'hiː', she: 'ʃiː', i: 'aɪ', have: 'hæv', has: 'hæz', can: 'kæn', at: 'æt', by: 'baɪ', was: 'wʌz', an: 'ɐn', impasta: 'ɪmpˈɑːstə', "i'm": 'aɪm', "i'll": 'aɪl', "i've": 'aɪv', "i'd": 'aɪd',
+  aww: 'ˈɔː', aw: 'ˈɔː', ooh: 'ˈuː', woohoo: 'wˌuːhˈuː', hmm: 'həm', hm: 'həm', mmm: 'mˈmm', ta: 'tˈɑː', da: 'dˈɑː',
+  the: 'ðə', a: 'ɐ', to: 'tə', of: 'ʌv', and: 'ænd', or: 'ɔːɹ', for: 'fɔːɹ', in: 'ɪn', on: 'ɔn', my: 'maɪ', me: 'miː', we: 'wiː', he: 'hiː', she: 'ʃiː', i: 'aɪ', have: 'hæv', has: 'hæz', can: 'kæn', at: 'æt', by: 'baɪ', was: 'wʌz', an: 'ɐn', be: 'biː', get: 'ɡɛt', go: 'ɡˌoʊ', so: 'sˌoʊ', "there's": 'ðɛɹz', went: 'wɛnt', about: 'ɐbˌaʊt', impasta: 'ɪmpˈɑːstə', "i'm": 'aɪm', "i'll": 'aɪl', "i've": 'aɪv', "i'd": 'aɪd',
 };
 const LETTERS: Record<string, string> = {
   a: 'ˈeɪ', b: 'bˈiː', c: 'sˈiː', d: 'dˈiː', e: 'ˈiː', f: 'ˈɛf', g: 'dʒˈiː', h: 'ˈeɪtʃ', i: 'ˈaɪ', j: 'dʒˈeɪ', k: 'kˈeɪ', l: 'ˈɛl', m: 'ˈɛm',
@@ -113,7 +113,7 @@ export function wordSounds(raw: string, find: Lookup): string {
   if (/^[A-Z]{1,5}$/.test(raw) && raw !== 'A' && raw !== 'I' && (raw.length <= 2 ? !['OK', 'NO', 'GO', 'SO', 'IT', 'IS', 'IN', 'ON', 'OH', 'HI', 'MY', 'ME', 'WE', 'TO', 'DO', 'UP', 'AT', 'BE', 'IF', 'OF', 'OR', 'AN', 'AS', 'BY', 'HE'].includes(raw) : !find(w) || !/[AEIOUY]/.test(raw))) {
     return [...w].map((c, i, all) => (i < all.length - 1 ? LETTERS[c]!.replace('ˈ', 'ˌ') : LETTERS[c]!)).join('');
   }
-  const whole = known(w);
+  const whole = known(w)?.replace(/oːɹ/g, 'ɔːɹ');
   if (whole) return whole;
   const base = (x: string) => known(x) ?? null;
   const poss = /^(.+?)(?:'s|s')$/.exec(w);

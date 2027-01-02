@@ -191,16 +191,21 @@ describe('conversation', () => {
     await a.handle('why does that happen', false);
     expect(brain.seen[1]!.map((m) => m.role)).toEqual(['system', 'user', 'assistant', 'user']);
   });
-  it('starts talking at a natural pause, before the sentence is finished', async () => {
+  it('starts at a natural pause only when the whole sentence would take too long', async () => {
     vi.useFakeTimers();
-    const { a, stage } = make({ brain: new FakeBrain(['Cats', ' purr', ' softly', ' because', ' they', ' feel', ' safe', '. ', 'It is sweet. '], 100) });
+    const { a, stage } = make({ brain: new FakeBrain(['Cats', ' purr', ' softly', ' because', ' they', ' feel', ' safe', '. ', 'It is sweet. '], 200) });
     const p = a.handle('why do cats purr', false);
-    await vi.advanceTimersByTimeAsync(560);
+    await vi.advanceTimersByTimeAsync(900);
     expect(stage.said).toEqual(['Cats purr softly']);
-    await vi.advanceTimersByTimeAsync(1000);
+    await vi.advanceTimersByTimeAsync(2000);
     await p;
     expect(stage.said).toEqual(['Cats purr softly', 'because they feel safe.', 'It is sweet.']);
     vi.useRealTimers();
+  });
+  it('says a quick first sentence in one go', async () => {
+    const { a, stage } = make({ brain: new FakeBrain(['Cats', ' purr', ' softly', ' because', ' they', ' feel', ' safe', '. '], 10) });
+    await a.handle('why do cats purr', false);
+    expect(stage.said).toEqual(['Cats purr softly because they feel safe.']);
   });
   it('only breaks a sentence where a pause sounds natural', () => {
     expect(takeOpening('Airplanes fly by')).toBeNull();
@@ -320,6 +325,33 @@ describe('changing tasks', () => {
     await a.handle('rename buy milk to buy oat milk', true);
     await a.handle('mark it as done', true);
     expect(calls).toEqual(['finish 1', 'change 2 {"content":"Buy oat milk"}', 'finish 2']);
+  });
+  it('asks which task and when, if neither was said', async () => {
+    const { sv, calls } = box('Buy milk', 'Call mom');
+    const { a, stage } = make({ tasks: sv });
+    await a.handle('can you move my tasks to a different date', true);
+    expect(stage.said.at(-1)).toMatch(/which task/);
+    await a.handle('call mom', true);
+    expect(stage.said.at(-1)).toBe('When should "Call mom" be?');
+    await a.handle('friday', true);
+    expect(calls).toEqual(['change 1 {"due":"friday"}']);
+  });
+  it('moves several at once after a yes, but never ones that repeat', async () => {
+    const { sv, calls } = box('Buy milk', 'Call mom', 'Water plants');
+    const { a, stage } = make({ tasks: sv });
+    await a.handle('move all my tasks to tomorrow', true);
+    expect(stage.said.at(-1)).toBe('Move all 2 tasks to tomorrow?');
+    expect(calls).toEqual([]);
+    await a.handle('yes', true);
+    expect(calls).toEqual(['change 0 {"due":"tomorrow"}', 'change 1 {"due":"tomorrow"}']);
+    expect(stage.said.at(-1)).toContain('moved all 2');
+  });
+  it('counts "back a week" from its date, and keeps the day when only the time changes', async () => {
+    const { sv, calls } = box('Buy milk', 'Dentist');
+    const { a } = make({ tasks: sv });
+    await a.handle('push buy milk back a week', true);
+    await a.handle('change the time of the dentist to five p m', true);
+    expect(calls).toEqual(['change 0 {"due":"2027-01-07"}', 'change 1 {"due":"2026-12-31 at 5 pm"}']);
   });
   it('leaves ordinary talk alone', async () => {
     const { sv, calls } = box('Buy milk');

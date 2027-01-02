@@ -131,3 +131,28 @@ describe('router', () => {
     expect(route('start a timer').complete).toBe(false);
   });
 });
+
+describe('moving tasks, however it is said', () => {
+  const move = (q: string) => { const i = route(q).intent; return i.type === 'edit_task' && i.action === 'move' ? [i.scope ?? i.name, i.to] : i.type; };
+  it.each([
+    ['change the date of my laundry task to friday', 'laundry', 'friday'],
+    ['move laundry to a different date', 'laundry', ''],
+    ['can you change the date for laundry', 'laundry', ''],
+    ['can you put laundry on friday', 'laundry', 'friday'],
+    ['change laundry from today to tomorrow', 'laundry', 'tomorrow'],
+    ['move laundry to the day after tomorrow', 'laundry', 'the day after tomorrow'],
+    ['reschedule laundry', 'laundry', ''],
+    ['push laundry back a week', 'laundry', '+1 week'],
+    ['i need laundry moved to friday', 'laundry', 'friday'],
+    ['move laundry tomorrow', 'laundry', 'tomorrow'],
+    ['move call to mom to friday', 'call to mom', 'friday'],
+    ['move laundry to january fifth at three p m', 'laundry', 'january 5th at 3 pm'],
+    ['move laundry to the twenty third', 'laundry', 'the 23rd'],
+    ['Nova, move laundry to next week', 'laundry', 'next week'],
+    ['can you move my tasks to a different date', 'shown', ''],
+    ['move my task to tomorrow', '', 'tomorrow'],
+    ["move today's tasks to tomorrow", 'today', 'tomorrow'],
+    ['move overdue tasks to today', 'overdue', 'today'],
+  ])('%s', (q, name, to) => expect(move(q)).toEqual([name, to]));
+  it.each(['change my name to sam', 'what should i move to friday', 'i changed my mind', 'set a 5 minute timer for tea'])('leaves "%s" alone', (q) => expect(typeof move(q)).toBe('string'));
+});

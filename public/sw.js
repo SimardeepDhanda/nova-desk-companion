@@ -11,16 +11,27 @@ self.addEventListener('install', (e) => {
     const res = hit ?? (await fetch(f, { cache: 'reload' }));
     if (!res.ok) throw new Error(`${f}: ${res.status}`);
     await c.put(f, res);
-  }))));
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()
-    .then((ks) => Promise.all(ks.filter((k) => k.startsWith('nova-shell-') && k !== SHELL).map((k) => caches.delete(k))))
-    .then(() => self.clients.claim()));
+    .then(async (ks) => {
+      const old = ks.filter((k) => k.startsWith('nova-shell-') && k !== SHELL);
+      await self.clients.claim();
+      if (old.length) for (const c of await self.clients.matchAll({ type: 'window' })) await hand(c);
+      await Promise.all(old.map((k) => caches.delete(k)));
+    }));
 });
 
-self.addEventListener('message', (e) => { if (e.data === 'update') self.skipWaiting(); });
+/** Pages from before this existed do not restart by themselves, so they are restarted here. */
+async function hand(client) {
+  const ch = new MessageChannel();
+  const knows = new Promise((ok) => { ch.port1.onmessage = () => ok(true); setTimeout(() => ok(false), 1500); });
+  client.postMessage('updated', [ch.port2]);
+  // Not waited for: the page can only load once this version has finished starting.
+  if (!(await knows)) void client.navigate?.(client.url).catch(() => {});
+}
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
@@ -29,5 +40,6 @@ self.addEventListener('fetch', (e) => {
   if (!url.href.startsWith(self.registration.scope) || path.startsWith('models/')) return; // models have their own store
   const name = path === '' || path === 'index.html' ? './' : path;
   if (!FILES.includes(name)) return;
+  // A page that has not restarted yet may still ask for a file of the version before.
   e.respondWith(caches.open(SHELL).then((c) => c.match(name)).then((r) => r ?? fetch(e.request)));
 });

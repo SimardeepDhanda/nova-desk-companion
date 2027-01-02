@@ -22,12 +22,14 @@ const server = createServer((req, res) => {
   const file = join(dist, path.replace(/^\/nova\//, '/').replace(/\/$/, '/index.html'));
   if (!serverUp || !path.startsWith('/nova/') || !file.startsWith(dist) || !existsSync(file)) return void res.writeHead(404).end();
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' });
+  if (newer && file.endsWith('sw.js')) return void res.end(readFileSync(file, 'utf8').replace(/VERSION = '\w+'/, "VERSION = 'newer'"));
   res.end(standIn && /(?:voice|tts)\.worker.*\.js$/.test(file) ? standIn + readFileSync(file, 'utf8') : readFileSync(file));
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const URL0 = `http://localhost:${server.address().port}/nova/`;
 
 let standIn = '';
+let newer = false; // Pretends that a new version has been published.
 const only = process.argv[2]; // for example "voice,offline"
 const safari = only === 'safari';
 const results = [];
@@ -501,6 +503,27 @@ const parts = {
     await ctx.close();
   },
 
+  /** A new version while Nova is open on the desk. */
+  async renew() {
+    const { ctx, page } = await open(profile);
+    await page.goto(`${URL0}?test`);
+    await page.evaluate(() => navigator.serviceWorker.ready.then(() => 1));
+    await page.reload();
+    await engine(page);
+    await page.evaluate(() => { globalThis.before = true; });
+    newer = true;
+    await page.click('#btn-type'); // Somebody is about to type, so this is a bad moment.
+    await page.evaluate(() => navigator.serviceWorker.getRegistration().then((r) => r.update()));
+    await page.waitForTimeout(7000);
+    const held = await page.evaluate(() => !!globalThis.before).catch(() => false);
+    await page.click('#btn-type');
+    await page.waitForFunction(() => !globalThis.before && globalThis.nova?.ears.engineReady, null, { timeout: 30_000 }).catch(() => {});
+    const now = await page.evaluate(async () => ({ old: !!globalThis.before, caches: (await caches.keys()).filter((k) => k.includes('shell')) }));
+    check('A new version starts by itself at a quiet moment', held && !now.old && now.caches.join() === 'nova-shell-newer', JSON.stringify({ held, ...now }));
+    newer = false;
+    await ctx.close();
+  },
+
   async resting() {
     const s = await open(profile);
     await s.page.goto(`${URL0}?test`);
@@ -511,6 +534,8 @@ const parts = {
     await ask(s.page, 'what time is it');
     await s.page.waitForFunction(() => globalThis.nova.ears.mic === 'live', null, { timeout: 5000 });
     const during = await s.page.evaluate(() => globalThis.mics.join());
+    const on = await s.page.waitForFunction(() => document.querySelector('#btn-mic').className === 'hearing', null, { timeout: 3000 }).then(() => true).catch(() => false);
+    check('After resting, the microphone listens for a follow-up', on, await text(s.page, '#you'));
     await s.page.click('#btn-mic');
     check('Microphone can rest during replies, and mute really closes it', during === 'off' && (await s.page.evaluate(() => globalThis.nova.ears.mic)) === 'off', `during the reply: ${during}`);
     await s.ctx.close();

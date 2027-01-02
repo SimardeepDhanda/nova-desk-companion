@@ -10,7 +10,7 @@ import type { Place } from '../core/weather';
 import { ownVoice, VOICES } from '../voice/style';
 import { pieces } from '../voice/words';
 import { Character } from './character';
-import { fullTest, reportText, table } from './diagnostics';
+import { fullTest, reportText, table, version } from './diagnostics';
 import { $, h } from './dom';
 
 const MB = (n: number) => `${Math.round(n / 1e6)} MB`;
@@ -155,6 +155,17 @@ export class Panels {
         h('button', { type: 'button', class: 'plain danger', onClick: () => { app.mailLink.clear(); note.textContent = 'Disconnected, and the code was erased. To cut access at Google too, delete the script at script.google.com.'; } }, 'Disconnect'), note));
   }
 
+  private version(): HTMLElement {
+    const note = h('small', { role: 'status' }, 'Updates arrive by themselves while Nova is open and online.');
+    return h('div', { class: 'stack' }, h('b', {}, version()),
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'plain', onClick: async () => {
+        note.textContent = 'Looking';
+        const reg = await navigator.serviceWorker?.getRegistration();
+        await reg?.update().catch(() => {});
+        note.textContent = reg?.installing || reg?.waiting ? 'Found a new version. Close Settings, and it starts in a few seconds.' : 'This is the newest version.';
+      } }, 'Check for updates'), note));
+  }
+
   private async open(section = ''): Promise<void> {
     const app = this.app;
     const d = $<HTMLDialogElement>('settings');
@@ -165,13 +176,12 @@ export class Panels {
       const v = ownVoice(this.s().voiceURI);
       voiceNote.textContent = !v || app.voice.state === 'ready' ? '' : app.voice.state === 'loading' ? 'Her voice is still loading, so this may take a moment.' : 'Her own voice is not running, so this is the iPhone\'s.';
       app.mouth.stop();
-      app.mouth.say(`Hi, I'm ${this.s().name}! Ooh, do you like this voice? I could talk all day.`, { mood: 'happy' });
+      app.mouth.say(`Hi, I'm ${this.s().name}. Here's how I sound. I can help with your tasks, or we can just talk.`);
     };
     const voicePick = this.select('voiceURI', 'Voice', [
-      ...VOICES.map((v, i): [string, string] => [i ? `nova:${v.id}` : '', `Nova: ${v.name}`]),
+      ...VOICES.map((v, i): [string, string] => [i ? `nova:${v.id}` : '', `Nova: ${v.name}${i ? ' (63 MB more)' : ''}`]),
       ['phone', 'iPhone: best one'], ...voices.map((v): [string, string] => [v.uri, `iPhone: ${v.name} (${v.lang})`]),
-    ], 'Pick one to hear it.');
-    voicePick.querySelector('select')!.addEventListener('change', sample);
+    ], 'Pick one, then tap Hear it once it has loaded.');
     const phrase = h('input', { type: 'text', value: this.s().wakePhrase, maxLength: 24, autocapitalize: 'words' });
     const phraseNote = h('small', {}, 'Two or three clear words work best.');
     phrase.addEventListener('change', () => {
@@ -196,7 +206,7 @@ export class Panels {
     vocab.addEventListener('change', () => app.settings.set({ vocabulary: vocab.value }));
     const range = (key: 'voiceRate', label: string, min: number, max: number) => {
       const i = h('input', { type: 'range', min: String(min), max: String(max), step: '0.05', value: String(this.s()[key]) });
-      i.addEventListener('change', () => { app.settings.set({ [key]: Number(i.value) }); app.mouth.stop(); app.mouth.say('This is how fast I talk! Is that okay?'); });
+      i.addEventListener('change', () => { app.settings.set({ [key]: Number(i.value) }); app.mouth.stop(); app.mouth.say('This is how fast I talk. Is that okay?'); });
       return h('label', { class: 'row' }, h('span', {}, label), i);
     };
     const time = (key: 'quietStart' | 'quietEnd', label: string) => {
@@ -228,7 +238,7 @@ export class Panels {
       this.select('wakeSensitivity', 'Wake sensitivity', [['low', 'Low'], ['normal', 'Normal'], ['high', 'High']], 'Raise it if you get ignored. Lower it if Nova wakes on her own.'),
       h('div', { class: 'stack' }, h('span', {}, 'Names to know'), h('small', {}, 'One per line, so they are heard correctly. "professor = Helen Osei" tells Nova who you mean.'), vocab),
       this.toggle('keepListening', 'Keep listening after a reply', 'Lets you carry on without the wake phrase. She stops listening after a few quiet seconds, or when you say thanks.'),
-      this.toggle('micOffWhileTalking', 'Rest the microphone while talking', 'Try this if Nova sounds quiet or crackly. iPhones turn sound down while the microphone is on. You can still tap her to interrupt.'),
+      this.toggle('micOffWhileTalking', 'Rest the microphone while talking', 'Keep this on for clear sound. iPhones play sound in phone-call quality while the microphone is on. You can still tap her to interrupt.'),
       this.toggle('speak', 'Speak out loud', 'Off shows captions only.'),
       h('span', { id: 'sec-own-voice' }),
       this.modelRow('voice', 'Nova\'s own voice', 'Made on this phone, so it works offline. Without it she borrows the iPhone\'s voice.', () => void app.startVoice()),
@@ -270,6 +280,8 @@ export class Panels {
       } }, t))),
 
       h('h2', { id: 'sec-demo' }, 'Try without accounts'), this.toggle('demo', 'Demo mode', 'Uses made-up tasks and email, always labelled as samples. Your accounts are not touched.'),
+
+      h('h2', { id: 'sec-version' }, 'Version'), this.version(),
 
       h('h2', {}, 'Privacy'),
       h('p', {}, 'Your voice, questions, tasks and email are never sent to an AI service. Listening and thinking happen on this phone. The internet is used only for: Open-Meteo (your city\'s position), Todoist (your tasks), your own Google script (your email searches), and this app\'s own site (updates).'),

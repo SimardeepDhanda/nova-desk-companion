@@ -1,4 +1,4 @@
-import { route } from './intents';
+import { dateWords, route } from './intents';
 import { answerMail, type MailQuestion } from './mailqa';
 import type { MailService } from './gmail';
 import { FILLERS, Lines, smallTalk, systemPrompt } from './persona';
@@ -52,6 +52,8 @@ export const FILLER_MS = 2100;
 /** Give up on the language model if it still has no sentence by now. */
 export const CHAT_GIVE_UP_MS = 9000;
 const MAX_CHAT_SENTENCES = 3;
+/** How long the first sentence may take before its opening is said on its own. */
+const WHOLE_MS = 600;
 const PENDING_MS = 30_000;
 
 /** A change to a task that has been asked for. `agreed` once the person has said yes to it. */
@@ -64,6 +66,7 @@ type Pending =
   | { kind: 'edit'; edit: Edit; task: Task }
   | { kind: 'which'; edit: Edit; tasks: Task[] }
   | { kind: 'edit_to'; edit: Edit; task: Task }
+  | { kind: 'many'; tasks: Task[]; to: string }
   | { kind: 'mail'; q: MailQuestion };
 
 /** An answer the model has begun before it is certain that the person has finished talking. */
@@ -429,10 +432,18 @@ export class Assistant {
 
   /** Answers to "Delete this?", "Which one?" and "To when?". Anything else falls through to a fresh request. */
   private taskFollowUp(p: Pending, i: Intent, raw: string): Reply | ((signal: AbortSignal) => Promise<Reply>) | null {
-    if (p.kind !== 'edit' && p.kind !== 'which' && p.kind !== 'edit_to') return null;
+    if (p.kind !== 'edit' && p.kind !== 'which' && p.kind !== 'edit_to' && p.kind !== 'many') return null;
     if (i.type === 'no' || i.type === 'stop') return { say: 'Okay, I left it alone.' };
     if (p.kind === 'edit') return i.type === 'yes' ? (signal) => this.apply(p.task, { ...p.edit, agreed: true }, signal) : null;
-    if (p.kind === 'edit_to') return i.type === 'chat' || i.type === 'get_date' ? (signal) => this.apply(p.task, { ...p.edit, to: clean(raw).replace(/^(?:to|on|for|make it|move it to)\s+/, '') }, signal) : null;
+    const answer = clean(raw).replace(/^(?:um+|uh+|let's (?:say|do)|how about|maybe|make it|move (?:it|them) to|change it to)\s+/, '');
+    if (p.kind === 'edit_to') return i.type === 'chat' || i.type === 'get_date' || i.type === 'edit_task' ? (signal) => this.apply(p.task, { ...p.edit, to: p.edit.action === 'move' ? dateWords(answer) : answer.replace(/^to\s+/, '') }, signal) : null;
+    if (p.kind === 'many') {
+      if (p.to) return i.type === 'yes' ? (signal) => this.moveMany(p.tasks, p.to, signal) : null;
+      return i.type === 'chat' || i.type === 'edit_task' ? () => Promise.resolve(this.askMany(p.tasks, dateWords(answer))) : null;
+    }
+    if (p.edit.action === 'move' && /^(?:(?:all|both)(?: of (?:them|it))?|everything|them all|every one|all (?:my |the )?tasks)$/.test(answer)) return () => Promise.resolve(this.askMany(p.tasks, p.edit.to));
+    const named = findTasks(p.tasks, answer).find((x) => x.score > 0.99); // "Call mom" may be a task, whatever else it sounds like.
+    if (named) return (signal) => this.apply(named.task, p.edit, signal);
     if (i.type !== 'chat' && i.type !== 'edit_task') return null;
     const t = this.pointed(clean(raw), p.tasks) ?? findTasks(p.tasks, i.type === 'chat' ? i.text : i.name)[0]?.task;
     return t ? (signal) => this.apply(t, p.edit, signal) : null;
@@ -449,6 +460,13 @@ export class Assistant {
     const sv = this.sv.tasks()!;
     const edit: Edit = { action: i.action, to: i.to, agreed: false };
     const recent = this.now().getTime() - this.shown.at < 3 * 60_000 ? this.shown.tasks : [];
+    if (i.scope) {
+      const tasks = i.scope === 'shown' ? (recent.length ? recent : await sv.list('today', signal)) : await sv.list(i.scope, signal);
+      if (i.all && tasks.length > 1) return this.askMany(tasks, i.to);
+      if (tasks.length !== 1) return this.pickOne(tasks.length ? tasks : await sv.all(signal), edit);
+      return this.apply(tasks[0]!, edit, signal);
+    }
+    if (!i.name && recent.length !== 1) return this.pickOne(recent.length ? recent : await sv.all(signal), edit);
     const pointed = this.pointed(i.name, recent);
     if (pointed) return this.apply(pointed, edit, signal);
     if (/^(?:|it|that|this|that one|this one)$/.test(i.name)) {
@@ -472,6 +490,46 @@ export class Assistant {
     // Only part of the name fitted, so check before touching anything.
     if (pick.score < 0.99) return this.ask({ kind: 'edit', edit, task: pick.task }, `Do you mean "${pick.task.content}"?`);
     return this.apply(pick.task, edit, signal);
+  }
+
+  /** No task was named, so show them and let the person choose. */
+  private pickOne(tasks: Task[], edit: Edit): Reply {
+    if (!tasks.length) return { say: 'You have no open tasks.', mood: 'happy' };
+    const verb = { move: 'move', done: 'finish', delete: 'delete', rename: 'rename' }[edit.action];
+    return { ...this.ask({ kind: 'which', edit, tasks }, `Sure, which task should I ${verb}?${edit.action === 'move' && tasks.length > 1 && tasks.length <= 20 ? ' You can say all of them.' : ''}`), card: this.pickCard(tasks) };
+  }
+
+  private askMany(all: Task[], to: string): Reply {
+    // Moving a repeating task would stop it from repeating, so those are left alone.
+    const tasks = all.filter((t) => !t.recurring).slice(0, 20);
+    if (!tasks.length) return { say: 'Those tasks all repeat, so I left them where they are.', mood: 'confused' };
+    if (!to) return this.ask({ kind: 'many', tasks, to }, `When should ${tasks.length === 1 ? `"${tasks[0]!.content}"` : `those ${tasks.length} tasks`} be?`);
+    const where = to.startsWith('+') ? 'later' : `to ${to}`;
+    return { ...this.ask({ kind: 'many', tasks, to }, `Move ${tasks.length === 1 ? `"${tasks[0]!.content}"` : `all ${tasks.length} tasks`} ${where}?`), card: { ...this.pickCard(tasks), title: 'To move' } };
+  }
+
+  private async moveMany(tasks: Task[], to: string, signal: AbortSignal): Promise<Reply> {
+    const moved: Task[] = [];
+    for (const t of tasks) {
+      const r = await this.apply(t, { action: 'move', to, agreed: true }, signal);
+      if (r.mood !== 'happy') return moved.length ? { say: `I moved ${moved.length} of ${tasks.length}, then something went wrong. Check Todoist for the rest.`, mood: 'error' } : r;
+      moved.push(...this.shown.tasks);
+    }
+    this.lastEdit = null;
+    this.shown = { tasks: moved, at: this.now().getTime() };
+    if (moved.length === 1) return { say: `Moved "${moved[0]!.content}"${moved[0]!.day ? ` to ${this.dayWord(moved[0]!.day)}` : ''}.`, mood: 'happy' };
+    return { say: `Done! I moved all ${moved.length} tasks${moved[0]?.day && moved.every((t) => t.day === moved[0]!.day) ? ` to ${this.dayWord(moved[0]!.day)}` : ''}.`, mood: 'happy', card: { ...this.taskCard('upcoming', moved, this.sv.tasks()?.demo ?? false), title: 'Moved' } };
+  }
+
+  /** "+2 day" counts from the date the task has now, or from today if that has passed. */
+  private later(task: Task, by: string): string {
+    const m = /^\+(\d+) (day|week|month)$/.exec(by);
+    if (!m) return by;
+    const today = isoDay(this.now(), this.sv.settings().timeZone || undefined);
+    const d = new Date(`${task.day && task.day > today ? task.day : today}T12:00`);
+    if (m[2] === 'month') d.setMonth(d.getMonth() + Number(m[1]));
+    else d.setDate(d.getDate() + Number(m[1]) * (m[2] === 'week' ? 7 : 1));
+    return isoDay(d);
   }
 
   private pickCard(tasks: Task[]): Card {
@@ -505,7 +563,10 @@ export class Assistant {
         case 'move': {
           // "Move it to Friday" keeps the time it already had.
           const timed = /\d\s*(?:am|pm|:)|\bat \d|\b(?:noon|midnight|morning|afternoon|evening|tonight)\b|no (?:due )?date/i.test(edit.to);
-          const due = /\bno (?:due )?date\b/.test(edit.to) ? 'no date' : task.time && !timed ? `${edit.to} at ${task.time}` : edit.to;
+          const to = this.later(task, edit.to);
+          const clock = /^(?:at )?(?:\d{1,2}(?::\d\d)? ?(?:am|pm)|\d{1,2}:\d\d|noon|midnight)$/i.test(to);
+          // A time on its own keeps the day, and a day on its own keeps the time.
+          const due = /\bno (?:due )?date\b/.test(to) ? 'no date' : clock && task.day ? `${task.day} at ${to.replace(/^at /, '')}` : task.time && !timed ? `${to} at ${task.time}` : to;
           const t = await sv.change(task.id, { due }, signal);
           this.shown = { tasks: [t], at };
           if (!task.recurring) this.lastEdit = { at, say: `Okay, ${name} is back where it was.`, back: (s, g) => s.change(task.id, { due: task.day ? `${task.day}${task.time ? ` at ${task.time}` : ''}` : 'no date' }, g) };
@@ -584,9 +645,11 @@ export class Assistant {
     }
     const d = this.draft?.key === text && !this.draft.ctl.signal.aborted ? this.draft : this.startDraft(text);
     const slow = d.ctl.signal;
+    const began = performance.now();
     const stop = () => d.ctl.abort();
     ctl.signal.addEventListener('abort', stop, { once: true });
     const giveUp = setTimeout(stop, CHAT_GIVE_UP_MS);
+    const nudge = setTimeout(() => d.onText?.(), WHOLE_MS); // In case the model pauses halfway.
     let used = 0; // How much of the draft has been dealt with.
     let opening = ''; // The start of a sentence that has already been spoken.
     const said: string[] = [];
@@ -608,6 +671,8 @@ export class Assistant {
       used = d.text.length - rest.length;
       for (const x of done) if (!slow.aborted) speak(x);
       if (said.length || opening || slow.aborted) return;
+      // A whole sentence sounds more natural than one that stops for breath, so a quick model gets time to finish it.
+      if (performance.now() - began < WHOLE_MS) return;
       const head = takeOpening(rest);
       const t = head && forSpeech(head);
       if (!head || !t) return;
@@ -630,6 +695,7 @@ export class Assistant {
       failure = e;
     } finally {
       d.onText = null;
+      clearTimeout(nudge);
       clearTimeout(giveUp);
       ctl.signal.removeEventListener('abort', stop);
     }

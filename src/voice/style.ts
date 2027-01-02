@@ -1,49 +1,32 @@
 import type { Settings } from '../core/settings';
 import { takeSentences } from '../core/text';
 import type { Mood } from '../core/types';
-import type { Robot } from './robot';
+import type { GroupId } from '../core/models';
 
-export interface NovaVoice { id: string; speaker: number; name: string; pitch: number; speed: number; robot?: Robot }
-/** Nova's voices. All are made on the phone for free. They start from a lively human voice, made lower, and the robots add steps, metal and buzz. */
+/** `group` holds the voice itself. The word list they share is in `voice`. */
+export interface NovaVoice { id: string; group: GroupId; name: string; speed: number }
+/** Nova's voices: real people, learned by a small free model that runs on the phone. They are played just as they are, with no effects. */
 export const VOICES: readonly [NovaVoice, ...NovaVoice[]] = [
-  { id: 'nova', speaker: 7, name: 'Cute, no robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 0, life: 1.1, metal: 0, tube: 2.2, buzz: 0, buzzHz: 70 } },
-  { id: 'chip-b', speaker: 7, name: 'Cute little robot, soft', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 0.5, life: 1.15, metal: 0.2, tube: 2.2, buzz: 0.03, buzzHz: 70 } },
-  { id: 'chip-a', speaker: 7, name: 'Cute little robot, clearer robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 1, life: 1.15, metal: 0.35, tube: 2.2, buzz: 0.07, buzzHz: 70 } },
-  { id: 'chip-c', speaker: 7, name: 'Cute little robot, barely robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 0, life: 1.1, metal: 0.1, tube: 2.2, buzz: 0, buzzHz: 70 } },
-  { id: 'chip', speaker: 7, name: 'Cute little robot, full robot', pitch: 0.9, speed: 1.04, robot: { hz: 185, step: 1.5, life: 1.15, metal: 0.7, tube: 2.2, buzz: 0.2, buzzHz: 70 } },
-  { id: 'scout', speaker: 7, name: 'Friendly robot', pitch: 0.84, speed: 1, robot: { hz: 150, step: 2, life: 1, metal: 0.55, tube: 3.1, buzz: 0.12, buzzHz: 55 } },
-  { id: 'atlas', speaker: 7, name: 'Big deep robot', pitch: 0.77, speed: 0.97, robot: { hz: 112, step: 2, life: 1, metal: 0.6, tube: 4.2, buzz: 0.1, buzzHz: 45 } },
-  { id: 'bolt', speaker: 0, name: 'Guy robot', pitch: 1, speed: 1.06, robot: { hz: 135, step: 2, life: 1.3, metal: 0.6, tube: 2.7, buzz: 0.18, buzzHz: 60 } },
-  { id: 'tin', speaker: 7, name: 'Extra metallic robot', pitch: 0.84, speed: 0.98, robot: { hz: 135, step: 3.5, life: 0.9, metal: 0.85, tube: 2.5, buzz: 0.32, buzzHz: 48 } },
-  { id: 'jasper', speaker: 0, name: 'Easygoing human', pitch: 1, speed: 1.02 },
-  { id: 'kiki', speaker: 7, name: 'Bright human', pitch: 1, speed: 1 },
+  { id: 'claire', group: 'voice', name: 'Clear and lively', speed: 1 },
+  { id: 'sam', group: 'voice-sam', name: 'Sam, neither man nor woman', speed: 1 },
+  { id: 'guy', group: 'voice-guy', name: 'Friendly guy', speed: 1 },
 ];
 export const ownVoice = (uri: string) => (uri === '' ? VOICES[0] : VOICES.find((v) => `nova:${v.id}` === uri));
 
-/**
- * `pitch` is how fast the recording is played, so it also makes the voice smaller or bigger. `speed` is the
- * pace of the words, and `wobble` a small change of pitch that makes each time sound a little different.
- */
-export interface Delivery { pitch: number; speed: number; pause: number; wobble: number }
+/** `speed` is the pace of the words, and `pause` the breath after them, in seconds. */
+export interface Delivery { speed: number; pause: number }
 
 /** How Nova says something: her personality sets the base, and what she is saying and feeling moves it. */
-export function delivery(text: string, mood: Mood | undefined, personality: Settings['personality'], chance: () => number = Math.random): Delivery {
-  const d = { cheerful: { pitch: 1.02, speed: 1.04, pause: 0.16 }, calm: { pitch: 0.97, speed: 0.92, pause: 0.3 }, cheeky: { pitch: 1.04, speed: 1.1, pause: 0.2 } }[personality];
-  const lift = personality === 'calm' ? 0.5 : 1;
-  let pitch = d.pitch;
-  let speed = d.speed;
-  let pause = d.pause;
-  const excited = /!/.test(text) || mood === 'happy' || mood === 'dancing';
-  if (excited) { pitch += 0.03 * lift; speed += 0.04 * lift; }
-  if (/\?\s*$/.test(text)) {
-    pitch += 0.015 * lift;
-    if (mood === 'happy') pause += 0.3; // The beat before a punch line.
-  }
-  if (mood === 'error') { pitch -= 0.045; speed -= 0.07; }
-  if (mood === 'confused') { pitch += 0.01; speed -= 0.05; }
+export function delivery(text: string, mood: Mood | undefined, personality: Settings['personality']): Delivery {
+  const d = { cheerful: { speed: 1, pause: 0.2 }, calm: { speed: 0.9, pause: 0.32 }, cheeky: { speed: 1.06, pause: 0.22 } }[personality];
+  let { speed, pause } = d;
+  if (/!/.test(text) || mood === 'happy' || mood === 'dancing') speed += personality === 'calm' ? 0.01 : 0.03;
+  if (/\?\s*$/.test(text) && mood === 'happy') pause += 0.3; // The beat before a punch line.
+  if (mood === 'error') speed -= 0.05;
+  if (mood === 'confused') speed -= 0.04;
   if (/^(?:hmm|ooh|aww|oh|um|whoa)\b/i.test(text)) speed -= 0.08;
-  if (/\b(?:good night|sleep well|sweet dreams|rest well)\b/i.test(text)) { pitch -= 0.04; speed -= 0.14; pause += 0.1; }
-  return { pitch, speed, pause, wobble: 1 + (chance() - 0.5) * 0.025 * lift };
+  if (/\b(?:good night|sleep well|sweet dreams|rest well)\b/i.test(text)) { speed -= 0.12; pause += 0.1; }
+  return { speed, pause };
 }
 
 /** Cuts a long reply into pieces. The first is short, so she can start talking while the rest is made. `first` is how short. */

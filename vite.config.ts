@@ -41,6 +41,7 @@ function nova(): Plugin {
 export default defineConfig({
   base: './',
   plugins: [nova()],
+  define: { __BUILT__: JSON.stringify(new Date().toISOString()) },
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 4000, rollupOptions: { input: { main: 'index.html', gmail: 'gmail.html' } } },
 });

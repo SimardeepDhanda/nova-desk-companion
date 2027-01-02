@@ -59,13 +59,15 @@ export const DEFAULTS: Settings = {
   quietEnabled: false,
   confirmVoiceTasks: true,
   keepListening: true,
-  micOffWhileTalking: false,
+  // An iPhone plays everything in phone-call quality, or with a crackle, for as long as its microphone is open.
+  // https://bugs.webkit.org/show_bug.cgi?id=311451 and 326286
+  micOffWhileTalking: /iPhone|iPad/.test(globalThis.navigator?.userAgent ?? ''),
   brain: (['auto', 'lfm', 'smol', 'off'] as const).find((b) => b === env.VITE_MODEL) ?? 'auto',
   accelerator: 'cpu',
   demo: false,
   reduceMotion: false,
   setupDone: false,
-  rev: 2,
+  rev: 3,
 };
 
 const KEY = 'nova.settings.v1';
@@ -84,9 +86,7 @@ export class SettingsStore {
       const raw = JSON.parse(this.storage.getItem(KEY) ?? '{}') as Record<string, unknown>;
       // Follow-ups without the wake phrase, and her own voice, for phones set up before.
       if (raw.rev !== DEFAULTS.rev) {
-        delete raw.keepListening;
-        delete raw.rev;
-        if (raw.voiceURI === 'phone') delete raw.voiceURI;
+        for (const k of ['keepListening', 'voiceURI', 'voiceRate', 'micOffWhileTalking', 'rev']) delete raw[k];
       }
       const out: Record<string, unknown> = {};
       for (const [k, d] of Object.entries(DEFAULTS)) {

@@ -14,24 +14,26 @@ async function start(): Promise<void> {
 void start();
 
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  void navigator.serviceWorker.register('./sw.js').then((reg) => {
-    const offer = () => {
-      const w = reg?.waiting;
-      if (!w || !navigator.serviceWorker.controller) return;
-      // An update waits for a quiet moment instead of interrupting a conversation.
-      const apply = () => {
-        if (document.hidden && !app.timers.next()) w.postMessage('update');
-      };
-      document.addEventListener('visibilitychange', apply);
-    };
-    offer();
-    reg?.addEventListener('updatefound', () => reg.installing?.addEventListener('statechange', offer));
+  const sw = navigator.serviceWorker;
+  void sw.register('./sw.js').then((reg) => {
+    // Nova can stay open for weeks on a desk, so she looks for updates herself.
+    const look = () => { if (navigator.onLine && !document.hidden) void reg?.update().catch(() => {}); };
+    setInterval(look, 30 * 60_000);
+    document.addEventListener('visibilitychange', look);
   });
-  let first = !navigator.serviceWorker.controller;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (first) first = false;
-    else if (document.hidden) location.reload();
+  let first = !sw.controller;
+  sw.addEventListener('controllerchange', () => {
+    if (first) return void (first = false);
+    // The new version starts at the next quiet moment, and never in the middle of a conversation.
+    let calm = 0;
+    const wait = setInterval(() => {
+      calm = app.quiet() ? calm + 1 : 0;
+      if (document.hidden || calm >= 3) { clearInterval(wait); location.reload(); }
+    }, 1000);
   });
+  // Tells the new version that this page knows how to do that.
+  sw.addEventListener('message', (e) => { if (e.data === 'updated') e.ports[0]?.postMessage('ok'); });
+  sw.startMessages();
 }
 
 if (import.meta.env.DEV || new URLSearchParams(location.search).has('test')) Object.assign(globalThis, { nova: app });

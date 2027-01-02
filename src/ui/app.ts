@@ -6,7 +6,7 @@ import { DemoMail } from '../core/demoMail';
 import { Gmail } from '../core/gmail';
 import { readLink } from '../core/mailLink';
 import { route } from '../core/intents';
-import { ModelStore } from '../core/models';
+import { ModelStore, type GroupId } from '../core/models';
 import { FILLERS, systemPrompt } from '../core/persona';
 import { inQuietHours, SecretBox, SettingsStore, type Settings } from '../core/settings';
 import { capitalize } from '../core/text';
@@ -206,13 +206,14 @@ export class App {
 
   async startVoice(): Promise<void> {
     if (!ownVoice(this.settings.get().voiceURI) || !this.settings.get().speak) return this.voice.stop();
-    if (!(await this.models.installed('voice'))) {
+    const voice = ownVoice(this.settings.get().voiceURI)!;
+    if (!(await this.models.installed('voice')) || !(await this.models.installed(voice.group))) {
       this.voice.stop('missing');
       return void this.fetchVoice();
     }
-    if (this.voice.state === 'loading' || this.voice.state === 'ready') return;
+    if ((this.voice.state === 'loading' || this.voice.state === 'ready') && this.voice.voice === voice) return;
     this.guard.begin('voice');
-    this.voice.start();
+    this.voice.start(voice);
   }
 
   /** Phones that were set up before she had a voice, or lost it, get it without being asked. 0 to 1 while it comes. */
@@ -221,7 +222,7 @@ export class App {
     if (this.voiceComing !== null || !navigator.onLine || !this.settings.get().setupDone || !(await this.models.installed('speech')) || !(await this.models.group('voice'))) return;
     this.voiceComing = 0;
     try {
-      await this.models.install('voice', (a, b) => {
+      for (const g of new Set<GroupId>(['voice', ownVoice(this.settings.get().voiceURI)?.group ?? 'voice'])) await this.models.install(g, (a, b) => {
         const was = Math.floor((this.voiceComing ?? 0) * 100);
         this.voiceComing = a / b;
         if (Math.floor((a / b) * 100) !== was) this.refreshStatus();
@@ -359,6 +360,7 @@ export class App {
     this.listening = false;
     this.expectReply = false;
     this.follow = false;
+    this.you('');
     this.character.set(this.restMood());
     this.drawMic();
   }
@@ -367,9 +369,11 @@ export class App {
   private meant(text: string): boolean {
     const { type } = route(text, this.settings.get().wakePhrase).intent;
     if (this.assistant.awaitingReply()) return true;
-    if (type === 'yes' || type === 'no') return false;
+    // "Yes" and one-word answers count when she has just asked something.
+    const asked = /\?["')\]]?\s*$/.test(this.lastSaid);
+    if (type === 'yes' || type === 'no') return asked;
     if (type !== 'chat') return true;
-    return this.follows < MAX_FOLLOWS && text.trim().includes(' ');
+    return this.follows < MAX_FOLLOWS && (asked || text.trim().includes(' '));
   }
 
   async ask(text: string, voice: boolean, waited = 0): Promise<void> {
@@ -442,6 +446,12 @@ export class App {
     this.ears.gate(false);
     this.ears.mode('listen');
     this.drawMic();
+    if (follow) this.you('I\'m listening');
+  }
+
+  /** Nothing is going on that a restart of the page would cut off. Timers and settings survive one. */
+  quiet(): boolean {
+    return this.settings.get().setupDone && !this.listening && !this.mouth.speaking() && !this.assistant.busy() && !this.assistant.awaitingReply() && !document.querySelector('dialog[open]') && $('composer').hidden && this.voiceComing === null;
   }
 
   /** Chooses between waiting for the wake phrase and not listening at all. */
@@ -485,7 +495,7 @@ export class App {
   private finishedTalking(): void {
     this.character.hush();
     clearTimeout(this.captionTimer);
-    this.captionTimer = setTimeout(() => { this.you(''); this.caption(''); }, 6000);
+    this.captionTimer = setTimeout(() => { if (!this.listening) this.you(''); this.caption(''); }, 6000);
     if (this.assistant.busy()) {
       // A filler has finished and the real answer is still on its way.
       this.character.set(this.doing);
@@ -507,13 +517,16 @@ export class App {
       if (this.micResting) {
         this.micResting = false;
         this.audioSession('auto');
-        if (!this.muted && !document.hidden) await this.openMic();
+        if (!this.muted && !document.hidden && !(await this.openMic()) && !this.muted && !document.hidden && this.ears.mic !== 'starting') {
+          // This phone wants a tap each time the microphone opens, so it has to stay open from now on.
+          this.settings.set({ micOffWhileTalking: false });
+        }
         if (this.mouth.speaking() || this.assistant.busy()) return;
       }
       this.ears.gate(false);
       if (again && !this.muted && this.ears.engineReady && this.ears.mic === 'live') this.beginListening(true, mood);
       else this.updateEars();
-    }, 300);
+    }, this.micResting ? 60 : 300);
   }
 
   /** Tells iPhones which volume to use. Other browsers do not have this. */

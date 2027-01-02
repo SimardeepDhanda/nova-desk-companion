@@ -12,6 +12,7 @@ Written 1 January 2027.
 | Thinking model | LFM2.5 ready in 2.1 s, 43 word pieces a second |
 | Estimated reply | 0.8 s for a command, 1.2 s for chat, with the iPhone's voice |
 | Animation | 60 frames a second |
+| Second test, 1 January | The voice sounded full of static, tasks could not be moved, and follow-ups did not work. Changed: new voices, the microphone rests while she talks, updates that start by themselves, and many more ways to ask for a move. Not seen on the phone yet |
 | Her own voice | Missing. She got it after the app was installed, and updates did not fetch it. Now they do, but this has not been seen on the phone yet |
 
 ## Reply times measured so far
@@ -35,7 +36,7 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 
 | What | How | Result |
 |---|---|---|
-| Commands, tasks, email answers, timers, settings, safety rules | 203 automated tests | All pass |
+| Commands, tasks, email answers, timers, settings, safety rules | 227 automated tests | All pass |
 | Wake phrase | 48 synthetic voice clips played through a browser microphone | 47 of 48 heard, and 48 of 48 with added background noise |
 | Similar phrases, such as "Hey Noah" | 10 clips, with and without noise | No false wakes |
 | Understanding requests | 48 synthetic clips | 47 of 48 right |
@@ -48,13 +49,15 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 | Animation | Counted frames | About 60 a second in Chrome while thinking, 28 to 56 in the newest Safari engine on a test server with no graphics card |
 | iOS 17's Safari engine (WebKit 17.4 on Linux) | The built app, no microphone. This test build can't keep downloaded files, so they were read from the test server | Hearing, chat and commands work. With her own voice, the estimate is 2.6 s for a command and 3.8 s for chat, with a "hmm" from 2.35 s to cover the wait. The newest engine is quicker |
 | New look | All 15 poses from the approved artwork, driven by real events | Tasks, weather and a focus session show the right poses in order |
-| Final check | The same tests on GitHub's servers | 203 of 203 automated tests, 45 of 45 in Chrome, 5 of 5 in iOS 17's Safari engine, 5 of 5 in the newest |
-| Todoist | Made-up account | Lists, adds, finishes, moves and deletes, asks before deleting, never claims an unconfirmed task was saved |
+| Final check | The same tests on GitHub's servers | 203 of 227 automated tests, 47 of 47 in Chrome, 5 of 5 in iOS 17's Safari engine, 5 of 5 in the newest |
+| Todoist | Made-up account | Lists, adds, finishes, moves one or several, and deletes, asks before deleting, never claims an unconfirmed task was saved |
 | Gmail | Made-up account | The setup page, the script run against a stand-in for Google, still connected after a restart, an interview time found and quoted, text inside an email ignored, a refused code never reported as "no reply" |
 | Follow-ups | One wake phrase, then a second request five seconds later | Answered without the wake phrase |
 | Cards | Left alone after a reply | Close by themselves |
 | An update from a version without her voice | Voice removed, old settings restored, app reopened | She downloads her voice by herself |
-| Her own voice | 54 of her real lines made into speech, then written down by a separate speech recogniser | Every word right, apart from different spellings of the same sound |
+| Her voices | 39 of her lines in each of three voices, written down by a separate speech recogniser | Nearly every word right. "Hmm", "woohoo" and "cats purr" were misheard |
+| Clean sound | Microsoft's DNSMOS measure of speech quality, 1 to 5 | 3.45, up from 3.19 for the voice before |
+| Updates | A new version published while Nova was open, and the jump from the version before | Starts by itself at a quiet moment |
 | Privacy | All network traffic recorded, built files searched | Only the weather, Todoist and Google services were contacted. No secrets and no way to change email |
 | Safari's engine (WebKit 27.2 on Linux, iPhone 11 screen size) | The built app, no microphone | Hearing, chat, commands and offline files all work |
 
@@ -63,7 +66,7 @@ These figures come from shared servers, so they vary between runs. An iPhone 11 
 - **Most things on a real iPhone**: memory, heat, loudness, the wake phrase across a room, the Home Screen app, screen lock, interruptions.
 - **Real voices.** Every speech test used computer-made voices, some with added noise.
 - **Her voice through the iPhone's speaker**: loudness, crackle, and whether the phone keeps up. The iPhone's own voices, used as a backup, are also untested.
-- **Memory on the phone.** Hearing uses 200 MB and her voice 139 MB, besides the thinking model. If Nova is closed by the phone twice while loading or talking, she switches to the iPhone's voice by herself.
+- **Memory on the phone.** Hearing uses 200 MB and her voice about 120 MB, besides the thinking model. If Nova is closed by the phone twice while loading or talking, she switches to the iPhone's voice by herself.
 - **Real accounts.** No real Gmail account was used, and no real task was changed. The Gmail script has not run at Google yet.
 - **Live weather.** Tests used a made-up forecast in Open-Meteo's published format.
 - **A long day on the charger.** The sleep, timer and interruption tests lasted minutes, not hours.

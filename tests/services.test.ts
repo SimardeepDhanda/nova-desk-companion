@@ -22,9 +22,9 @@ describe('settings', () => {
     expect(v.latitude).toBe(5);
     expect(v).not.toHaveProperty('bogus');
   });
-  it('gives phones from before her own voice and follow-ups, once', () => {
+  it('gives phones from before the newest voice and follow-ups, once', () => {
     const s = new MemoryStore();
-    s.setItem('nova.settings.v1', JSON.stringify({ voiceURI: 'phone', keepListening: false, name: 'Nova', setupDone: true }));
+    s.setItem('nova.settings.v1', JSON.stringify({ rev: 2, voiceURI: 'nova:atlas', keepListening: false, name: 'Nova', setupDone: true }));
     const a = new SettingsStore(s);
     expect(a.get()).toMatchObject({ voiceURI: '', keepListening: true, setupDone: true });
     a.set({ voiceURI: 'phone', keepListening: false });

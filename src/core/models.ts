@@ -3,7 +3,7 @@ export interface Part { path: string; size: number; sha256: string }
 export interface ModelFile { name: string; size: number; parts: Part[] }
 export interface Group { title: string; license: string; size: number; files: ModelFile[] }
 export interface Manifest { format: 1; groups: Record<string, Group> }
-export type GroupId = 'speech' | 'voice' | 'lfm' | 'smol';
+export type GroupId = 'speech' | 'voice' | 'voice-sam' | 'voice-guy' | 'lfm' | 'smol';
 
 const CACHE = 'nova-models-v1';
 

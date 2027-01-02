@@ -93,8 +93,7 @@ export class Mouth {
   private ask(text: string, how: Delivery, later = false): Wanted | null {
     const v = ownVoice(this.voiceURI);
     if (!v || !this.own || this.silent || !this.ownReady()) return null;
-    // Playing it higher also makes it shorter, so the words are made that much slower.
-    const speed = (v.speed * how.speed * this.rate) / (v.pitch * how.pitch);
+    const speed = v.speed * how.speed * this.rate;
     // A piece that goes on must not sound like the end of a sentence.
     return this.own.line(/[.,!?;:]["')\]]*$/.test(text) ? text : `${text},`, v, speed, later);
   }
@@ -193,14 +192,12 @@ export class Mouth {
   }
 
   private play(out: AudioContext, clip: Clip, how: Delivery, mine: number, ends: boolean, then: () => void): void {
-    const pitch = (ownVoice(this.voiceURI)?.pitch ?? 1) * how.pitch * how.wobble;
     const buffer = out.createBuffer(1, clip.samples.length, clip.rate);
     buffer.copyToChannel(clip.samples, 0);
     const s = out.createBufferSource();
     s.buffer = buffer;
-    s.playbackRate.value = pitch;
     s.connect(out.destination);
-    const seconds = clip.samples.length / clip.rate / pitch;
+    const seconds = clip.samples.length / clip.rate;
     let finished = false;
     const go = () => {
       if (finished || mine !== this.generation) return;
@@ -215,7 +212,7 @@ export class Mouth {
     this.source = s;
     s.start();
     this.ev.onAudible();
-    for (const b of clip.beats) setTimeout(() => { if (mine === this.generation && this.source === s) this.ev.onWord(1 + Math.round(b.size * 6)); }, (b.at / pitch) * 1000);
+    for (const b of clip.beats) setTimeout(() => { if (mine === this.generation && this.source === s) this.ev.onWord(1 + Math.round(b.size * 6)); }, b.at * 1000);
     // A phone call or a lost connection can stop the sound without a word.
     this.watchdog = setTimeout(go, seconds * 1000 + 1500);
   }
@@ -238,7 +235,6 @@ export class Mouth {
     u.voice = voice;
     u.lang = voice.lang;
     u.rate = this.rate * (1 + (item.how.speed - 1) * 0.6);
-    u.pitch = 1.15 * item.how.pitch * item.how.wobble;
     let heardWord = false;
     u.onstart = () => {
       if (mine === this.generation) this.ev.onAudible();

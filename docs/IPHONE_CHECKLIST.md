@@ -20,7 +20,7 @@ Only a first short test has been done on a real iPhone. Tick each item on the ph
 
 10. [ ] She speaks in her own voice, not the iPhone's, and says every word. If it is the iPhone's voice, copy the speed test report.
 11. [ ] She does not crackle, cut out or pause in the middle of long answers.
-12. [ ] Settings > Listening and voice > Voice > "Hear it" plays each voice. Favourite: ______
+12. [ ] Settings > Listening and voice > Voice: pick each voice, wait for it to load, then tap "Hear it". Favourite: ______
 
 ## Listening
 

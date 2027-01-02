@@ -169,14 +169,66 @@ function addTask(t: string): Routed | null {
   return null;
 }
 
-const WHEN = /^(?:(?:on|for|by|due|at) )*(?:the )?(?:today|tonight|tomorrow|(?:this |next |every )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday|week(?:end)?|month|year|morning|evening)|(?:this )?(?:afternoon|noon|midnight)|no (?:due )?date|later|in (?:\d+|an?|one|two|three|four|five|six|seven|ten) (?:days?|weeks?|months?|hours?)|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\d)/;
-const ASK = '(?:please |can you |could you |would you |i want to |i want you to |i need you to |let\'s |go ahead and |actually |and |then |also )*';
+const WEEKDAY = '(?:mon|tues|wednes|thurs|fri|satur|sun)day';
+const MONTH = '(?:january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)';
+/** The start of a date or time, in a form that Todoist reads. */
+const WHEN = new RegExp(`^(?:the )?(?:today|tonight|tomorrow|day after tomorrow|(?:this |next |every |this coming |the following )?(?:${WEEKDAY}|week(?:end)?|month|year|morning|evening)|(?:this )?afternoon|noon|midnight|no (?:due )?date|in (?:\\d+|an?) (?:days?|weeks?|months?|hours?)|(?:${MONTH} )?\\d+(?:st|nd|rd|th)?(?::\\d\\d)?)\\b`);
+const VAGUE = /^(?:a |an |some |the )?(?:different|another|new|other|later|better) (?:date|day|time|due date|deadline)$|^later$|^(?:something|somewhere) else$/;
+const ORDINALS = ['zeroth', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth', 'thirteenth', 'fourteenth', 'fifteenth', 'sixteenth', 'seventeenth', 'eighteenth', 'nineteenth', 'twentieth'];
+
+/** "January fifth at three p m" becomes "january 5th at 3 pm". */
+export function dateWords(s: string): string {
+  const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+  const ord = ORDINALS.slice(1).join('|');
+  return wordsToNumbers(s.toLowerCase().replace(/\bthirtieth\b/g, '30th')
+    .replace(new RegExp(`\\b(twenty|thirty)[ -](${ord})\\b`, 'g'), (_, t: string, o: string) => nth((t === 'twenty' ? 20 : 30) + ORDINALS.indexOf(o)))
+    .replace(new RegExp(`\\b(${ord})\\b`, 'g'), (o: string) => nth(ORDINALS.indexOf(o))))
+    .replace(/\b([ap]) m\b/g, '$1m').replace(/(\d) o'?clock\b/g, '$1:00').replace(/\b(\d{1,2}) (\d\d) ?([ap]m)\b/g, '$1:$2 $3')
+    .replace(new RegExp(`\\b(?:the )?(\\d+(?:st|nd|rd|th)?) of (${MONTH})\\b`), '$2 $1').replace(/^(?:(?:on|for|by|due|to|until|till|be) )+/, '').replace(/ (?:instead|please)$/, '').trim();
+}
+
+const ASK = '(?:please |nova |can you |could you |would you |will you |can i |could i |can we |help me |i want to |i want you to |i need you to |i need to |i\'d like to |i\'d like you to |i would like to |let\'s |go ahead and |actually |and |then |also )*';
 const LIST = /\s+(?:from|off|on|in|of)\s+(?:my |the )?(?:to ?do list|to ?dos?|task list|tasks|todoist(?: app| list)?|list)$/;
 
 /** The name of a task, without the words around it. */
 const taskName = (s: string) => s.replace(LIST, '')
   .replace(/^(?:off )?(?:my |the |that |this )?(?:todoist )?(?:tasks?|to ?dos?|to do)(?: (?:called|named|that says|about|to|for))?\s+/, '')
   .replace(/\s+(?:todoist )?(?:task|to ?do|off)$/, '').replace(/^(?:my|the)\s+/, '').trim();
+
+const MANY = new RegExp(`^(all )?(?:of )?(?:my |the |of my |of the )*(?:(today|tomorrow|over ?due|upcoming)(?:'s)? )?(?:todoist )?(?:tasks|to ?dos)(?: (?:that are |which are )?(?:for |from |due |on )*(today|tomorrow|over ?due))?$`);
+
+/** "Move laundry to Friday", and the many other ways to say it. */
+function moveTask(t: string, mk: (action: TaskAction, name: string, to?: string, sure?: boolean) => Routed, about: boolean): Routed | null {
+  // "I need laundry moved to Friday."
+  const said = t.replace(/^(?:i need|i want|i'd like|please get|can you get|get|have)\s+(.+?)\s+(moved|pushed|rescheduled|changed|switched|postponed)\b/, (_, n: string) => `move ${n}`);
+  const m = new RegExp(`^${ASK}(move|reschedule|push|postpone|bump|delay|change|switch|shift|set|make|put|bring|update|edit|modify)(?: the)?(?: (?:due )?(?:date|day|time|deadline)(?: (?:of|for|on))?)?(?:\\s+(.+))?$`).exec(said);
+  if (!m || /\b(?:timer|alarm|weather|volume)\b/.test(t) || /^(?:me|us|you|your|my (?:name|mind|voice))\b/.test(m[2] ?? '')) return null;
+  const verb = m[1]!;
+  const dated = /\b(?:due )?(?:date|deadline)\b/.test(said.slice(0, said.length - (m[2] ?? '').length));
+  const body = (m[2] ?? '').replace(/ (?:instead|please)$/, '');
+  const go = (rawName: string, to: string, sure: boolean): Routed => {
+    const name = rawName.replace(new RegExp(`\\s*\\b(?:from|that's|which is|that is) (?:on |for |due )*(?:today|tomorrow|(?:next |this |last )?(?:${WEEKDAY}|week))$`), '').replace(/ (?:over|back|forward|out|up|off|to be|due|date)$/, '').trim();
+    const many = MANY.exec(name) ?? (/^(?:everything|all of (?:it|them)|them all|them|all)$/.test(name) ? [name, 'all'] : null);
+    if (!many) return mk('move', name, to, sure || dated);
+    const day = (many[2] ?? many[3] ?? '').replace(' ', '');
+    return open({ type: 'edit_task', action: 'move', name: '', to, sure: true, text: t, scope: day ? (day as TaskRange) : 'shown', all: !!many[1] });
+  };
+  // Each place where the date could begin, so that "call to mom" can be part of a name.
+  for (const at of body.matchAll(new RegExp(`\\s+(?:(?:back|over|forward|out)\\s+)?(?:to be due|to|until|till|for|due|on|by)\\s+(?:be (?:due )?)?(?:on |for )?|\\s+(?=(?:today|tonight|tomorrow|next week|(?:next |this )?${WEEKDAY})\\b)`, 'g'))) {
+    const rest = dateWords(body.slice(at.index + at[0].length));
+    const name = body.slice(0, at.index);
+    if (WHEN.test(rest)) { if (!name.endsWith(' from') && !/^(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*\bto\b/.test(rest)) return go(name, rest, about); continue; }
+    if (VAGUE.test(rest)) return go(name, '', about);
+  }
+  const by = /^(.+?) (?:back |out |forward )?(?:by )?(an?|\d+) (day|week|month)s?(?: later)?$/.exec(wordsToNumbers(body));
+  if (by && /^(?:move|push|postpone|delay|bump|shift|reschedule)$/.test(verb)) return go(by[1]!, `+${by[2]!.startsWith('a') ? 1 : by[2]} ${by[3]}`, about);
+  if (/^(?:change|switch)$/.test(verb) && about && !dated) {
+    const to = /^(.+?) to (.+)$/.exec(body);
+    if (to) return mk('rename', to[1]!, to[2]!);
+  }
+  if (/^(?:reschedule|postpone|delay)$/.test(verb) || dated || (about && /^(?:move|change|edit|update|modify|push|shift)$/.test(verb))) return go(body, '', about);
+  return null;
+}
 
 /** Finishing, deleting, moving and renaming. `sure` is false for words that could also be a chat. */
 function editTask(t: string): Routed | null {
@@ -185,7 +237,7 @@ function editTask(t: string): Routed | null {
   const mk = (action: TaskAction, name: string, to = '', sure = about): Routed => {
     const n = taskName(name);
     if (/^(?:all|everything|all of (?:it|them)|all (?:my |the |of my )?(?:tasks?|to ?dos?))$/.test(n) || /^(?:all|every)\b/.test(name)) return done({ type: 'unsupported', what: 'all_tasks' });
-    return open({ type: 'edit_task', action, name: /^(?:task|tasks|to ?do)$/.test(n) ? '' : n, to: to.trim(), sure, text: t });
+    return open({ type: 'edit_task', action, name: /^(?:|a|an|my|the|one of|some|task|tasks|to ?do)$/.test(n.replace(/\b(?:my|the|a) (?:tasks?|to ?dos?)$/, '').trim()) ? '' : n, to: to.trim(), sure, text: t });
   };
   let m = new RegExp(`^${ASK}(?:mark|set|check|tick)\\s+(.+?)\\s+(?:as |off as |to )?(?:done|complete|completed|finished|off)$`).exec(t);
   if (m) return mk('done', m[1]!, '', true);
@@ -197,15 +249,8 @@ function editTask(t: string): Routed | null {
   if (m && (about || !/^\S*\s*take\b/.test(t))) return mk('delete', m[1]!);
   m = new RegExp(`^${ASK}rename\\s+(.+?)\\s+(?:to|as)\\s+(.+)$`).exec(t) ?? new RegExp(`^${ASK}change the name of\\s+(.+?)\\s+to\\s+(.+)$`).exec(t);
   if (m) return mk('rename', m[1]!, m[2]!, true);
-  m = new RegExp(`^${ASK}(?:change|move|set|push) the (?:due )?(?:date|day|time|deadline) (?:of|for|on)\\s+(.+?)\\s+to\\s+(.+)$`).exec(t);
-  if (m) return mk('move', m[1]!, m[2]!, true);
-  m = new RegExp(`^${ASK}(?:move|reschedule|push|postpone|bump|delay|change|switch|shift|set|make)\\s+(.+?)(?:\\s+back)?\\s+(?:to|until|till|for|due)\\s+(.+)$`).exec(t);
-  // "Move the dentist to Friday". Anything that is not a date is a new name, if this is about a task.
-  if (m && !/\b(?:timer|alarm)\b/.test(t)) {
-    if (WHEN.test(m[2]!)) return mk('move', m[1]!, m[2]!.replace(/^(?:due |on |for )+/, ''));
-    if (about && /^(?:change|switch)\b/.test(t.replace(new RegExp(`^${ASK}`), ''))) return mk('rename', m[1]!, m[2]!);
-  }
-  if (about && new RegExp(`^${ASK}(?:change|edit|move|reschedule|update|modify)\\b`).test(t)) return mk('move', t.replace(new RegExp(`^${ASK}(?:change|edit|move|reschedule|update|modify)\\s*`), ''));
+  const moved = moveTask(t, mk, about);
+  if (moved) return moved;
   return null;
 }
 

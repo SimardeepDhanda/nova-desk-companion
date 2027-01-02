@@ -3,6 +3,45 @@ export interface Clip { samples: Float32Array<ArrayBuffer>; rate: number; beats:
 
 const LOUD = 0.15;
 
+/** What iPhones play at. A clip already at this rate is played untouched. */
+export const PLAY_RATE = 48_000;
+
+/**
+ * Changes the sample rate without adding anything that was not there. Browsers do this roughly, by drawing straight
+ * lines between the samples, and that is heard as a faint hiss around every word.
+ */
+export function resample(x: Float32Array, from: number, to: number): Float32Array {
+  if (from === to) return x;
+  const gcd = (a: number, b: number): number => (b ? gcd(b, a % b) : a);
+  const d = gcd(from, to);
+  const up = to / d;
+  const down = from / d;
+  const half = 24;
+  const cut = 0.94 * Math.min(1, to / from);
+  // One short filter for each place a new sample can fall between two old ones.
+  const bank = Array.from({ length: up }, (_, p) => {
+    const f = new Float32Array(2 * half);
+    let sum = 0;
+    for (let i = 0; i < f.length; i++) {
+      const t = i - half + 1 - p / up;
+      const w = Math.cos((Math.PI * t) / (2 * (half + 1))) ** 2;
+      f[i] = (t ? Math.sin(Math.PI * cut * t) / (Math.PI * t) : cut) * w;
+      sum += f[i]!;
+    }
+    return f.map((v) => v / sum);
+  });
+  const out = new Float32Array(Math.floor((x.length * up) / down));
+  for (let n = 0; n < out.length; n++) {
+    const at = n * down;
+    const i = Math.floor(at / up);
+    const f = bank[at % up]!;
+    let v = 0;
+    for (let k = 0; k < f.length; k++) v += f[k]! * (x[i - half + 1 + k] ?? 0);
+    out[n] = v;
+  }
+  return out;
+}
+
 /** Trims the silence, evens out the loudness so quiet lines carry across a desk, and finds the syllables. */
 export function polish(raw: Float32Array, rate: number): Clip {
   let peak = 0;
@@ -12,8 +51,8 @@ export function polish(raw: Float32Array, rate: number): Clip {
   let b = raw.length;
   while (a < b && Math.abs(raw[a]!) < edge) a++;
   while (b > a && Math.abs(raw[b - 1]!) < edge) b--;
-  a = Math.max(0, a - Math.round(rate * 0.015));
-  b = Math.min(raw.length, b + Math.round(rate * 0.06));
+  a = Math.max(0, a - Math.round(rate * 0.05));
+  b = Math.min(raw.length, b + Math.round(rate * 0.1));
   const samples = raw.slice(a, b) as Float32Array<ArrayBuffer>;
 
   const step = Math.round(rate * 0.02);

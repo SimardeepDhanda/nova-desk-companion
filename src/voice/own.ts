@@ -1,6 +1,6 @@
 import type { Clip } from './clip';
 import type { FromVoice, ToVoice } from './tts.worker';
-import type { NovaVoice } from './style';
+import { VOICES, type NovaVoice } from './style';
 import { speechProgram } from './wasm';
 
 export type OwnState = 'off' | 'missing' | 'loading' | 'ready' | 'slow' | 'error';
@@ -24,13 +24,16 @@ export class OwnVoice {
 
   constructor(private base: string, private changed: () => void, private make: () => Worker = () => new Worker(new URL('./tts.worker.ts', import.meta.url), { type: 'module' })) {}
 
-  start(): void {
+  voice: NovaVoice = VOICES[0];
+
+  start(voice: NovaVoice = VOICES[0]): void {
     this.stop('loading');
+    this.voice = voice;
     const w = this.make();
     this.worker = w;
     w.onmessage = (e: MessageEvent<FromVoice>) => { if (this.worker === w) this.hear(e.data); };
     w.onerror = (e) => { if (this.worker === w) this.fail(e.message || 'The voice stopped'); };
-    void speechProgram().then((program) => { if (this.worker === w) this.send({ type: 'init', base: this.base, program }); });
+    void speechProgram().then((program) => { if (this.worker === w) this.send({ type: 'init', base: this.base, voice, program }); });
   }
 
   stop(state: OwnState = 'off'): void {
@@ -85,7 +88,7 @@ export class OwnVoice {
     const clip = new Promise<Clip | null>((r) => { finish = r; });
     this.asked.set(id, finish);
     if (!later) setTimeout(() => { if (this.asked.delete(id)) finish(null); }, GIVE_UP_MS);
-    this.send({ type: 'line', line: { id, text, voice, speed: pace, later } });
+    this.send({ type: 'line', line: { id, text, speed: pace, later } });
     if (later || text.length < 45) {
       this.kept.set(key, clip);
       void clip.then((c) => { if (this.kept.get(key) === clip && (!c || c.samples.length / c.rate > KEEP_SECONDS)) this.kept.delete(key); });
@@ -99,9 +102,10 @@ export class OwnVoice {
     } };
   }
 
-  /** How many letters her first piece may have. A phone that needs longer to make speech gets a shorter one. */
+  /** How many letters her first piece may have. A cut in the middle of a sentence is heard, so a quick phone makes none. */
   opening(): number {
-    return this.info && this.info.testMs > this.info.testAudioMs * 0.3 ? 30 : 48;
+    const pace = this.info ? this.info.testMs / this.info.testAudioMs : 1;
+    return pace < 0.2 ? 90 : pace < 0.35 ? 64 : pace < 0.6 ? 48 : 30;
   }
 
   /** Resolves when nothing is being made, such as the lines she prepares after opening. */

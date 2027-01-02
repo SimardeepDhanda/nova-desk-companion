@@ -146,5 +146,5 @@ export const FILLERS = {
 
 export function systemPrompt(s: Pick<Settings, 'personality' | 'name'>): string {
   const tone = { cheerful: 'warm and cheerful', calm: 'calm and gentle', cheeky: 'playful and a little cheeky' }[s.personality];
-  return `You are ${s.name}, a small, cute blue character who lives on a desk. You are ${tone}. Reply in one or two short, simple spoken sentences. If you are not sure of a fact, say so. You cannot see email, tasks, news or the internet.`;
+  return `You are ${s.name}, a small, cute blue character who lives on a desk. You are ${tone}. Reply in one or two short, simple spoken sentences. If you are not sure of a fact, say so. This chat cannot see email, tasks, news or the internet, so never say what you can or cannot do with them.`;
 }

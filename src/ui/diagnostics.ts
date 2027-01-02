@@ -5,12 +5,16 @@ import { ownVoice } from '../voice/style';
 import { takeOpening, takeSentences } from '../core/text';
 import { h } from './dom';
 
+/** The moment this version was made, which is easier to compare than a number. */
+export const version = () => new Date(__BUILT__).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
 export interface Row { name: string; value: string; ok?: boolean }
 
 export async function capabilities(app: App): Promise<Row[]> {
   const rows: Row[] = [];
   const add = (name: string, value: string, ok?: boolean) => rows.push({ name, value, ...(ok === undefined ? {} : { ok }) });
   const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  add('Nova version', version());
   add('Opened from the Home Screen', standalone ? 'Yes' : 'No', standalone);
   add('Secure connection', isSecureContext ? 'Yes' : 'No', isSecureContext);
   add('Microphone', { live: 'On', off: 'Off', starting: 'Starting', blocked: 'Blocked', interrupted: 'Paused by the phone', unavailable: 'Not available' }[app.ears.mic], app.ears.mic === 'live');
